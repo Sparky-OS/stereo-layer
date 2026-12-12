@@ -364,8 +364,8 @@ msgid "This file has no 3D correction to save."
 msgstr "Este arquivo não tem correção 3D para salvar."
 
 msgctxt "Stereo::Picture|"
-msgid "A correction can be saved into JPEG, JPS and MPO pictures only; this file has another format."
-msgstr "Uma correção só pode ser salva em imagens JPEG, JPS e MPO; este arquivo tem outro formato."
+msgid "A correction can be saved into JPEG, JPS, MPO and PNG pictures only; this file has another format."
+msgstr "Uma correção só pode ser salva em imagens JPEG, JPS, MPO e PNG; este arquivo tem outro formato."
 
 msgctxt "Stereo::FileChoiceMenu|"
 msgid "One view after the other"
@@ -454,3 +454,23 @@ msgstr "Não foi possível decodificar o quadro %1 desta imagem animada: %2."
 msgctxt "Stereo::AnimatedPicture|"
 msgid "This animated picture has no frame %1."
 msgstr "Esta imagem animada não tem o quadro %1."
+
+msgctxt "Stereo::PictureSave|"
+msgid "The PNG chunks are truncated or invalid."
+msgstr "Os blocos PNG estão truncados ou são inválidos."
+
+msgctxt "Stereo::PictureSave|"
+msgid "This PNG carries a digital signature (dSIG), which any change to the file would break."
+msgstr "Este PNG traz uma assinatura digital (dSIG), que qualquer mudança no arquivo invalidaria."
+
+msgctxt "Stereo::PictureSave|"
+msgid "The PNG stereo mark (sTER) describes only two pictures side by side, left or right eye first (PNG Extensions 1.4.0, section 3.6); choose side by side to save this correction."
+msgstr "A marca estéreo do PNG (sTER) descreve apenas duas imagens lado a lado, olho esquerdo ou direito primeiro (PNG Extensions 1.4.0, seção 3.6); escolha lado a lado para salvar esta correção."
+
+msgctxt "Stereo::PictureSave|"
+msgid "The PNG stereo mark (sTER) starts the right picture on a column divisible by eight (PNG Extensions 1.4.0, section 3.6); in this picture, %1 pixels wide, that would cut the two pictures elsewhere than where they are shown."
+msgstr "A marca estéreo do PNG (sTER) começa a imagem direita numa coluna divisível por oito (PNG Extensions 1.4.0, seção 3.6); nesta imagem de %1 pixels de largura, isso dividiria as duas imagens em outro lugar que não onde são mostradas."
+
+msgctxt "Stereo::PictureSave|"
+msgid "PNG has no mark that says a picture is not 3D (PNG Extensions 1.4.0, section 3.6, marks only stereo pairs), and without a mark this picture is shown as a pair by its shape."
+msgstr "O PNG não tem marca que diga que uma imagem não é 3D (PNG Extensions 1.4.0, seção 3.6, marca apenas pares estéreo), e sem marca esta imagem é mostrada como um par pela sua forma."

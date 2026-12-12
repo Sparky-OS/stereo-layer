@@ -364,8 +364,8 @@ msgid "This file has no 3D correction to save."
 msgstr "このファイルには保存する 3D 補正がありません。"
 
 msgctxt "Stereo::Picture|"
-msgid "A correction can be saved into JPEG, JPS and MPO pictures only; this file has another format."
-msgstr "補正を保存できるのは JPEG、JPS、MPO の画像だけです。このファイルは別の形式です。"
+msgid "A correction can be saved into JPEG, JPS, MPO and PNG pictures only; this file has another format."
+msgstr "補正を保存できるのは JPEG、JPS、MPO、PNG の画像だけです。このファイルは別の形式です。"
 
 msgctxt "Stereo::FileChoiceMenu|"
 msgid "One view after the other"
@@ -454,3 +454,23 @@ msgstr "このアニメーション画像のフレーム %1 をデコードで�
 msgctxt "Stereo::AnimatedPicture|"
 msgid "This animated picture has no frame %1."
 msgstr "このアニメーション画像にフレーム %1 はありません。"
+
+msgctxt "Stereo::PictureSave|"
+msgid "The PNG chunks are truncated or invalid."
+msgstr "PNG のチャンクが途中で切れているか、無効です。"
+
+msgctxt "Stereo::PictureSave|"
+msgid "This PNG carries a digital signature (dSIG), which any change to the file would break."
+msgstr "この PNG にはデジタル署名 (dSIG) があり、ファイルを変更すると署名が無効になります。"
+
+msgctxt "Stereo::PictureSave|"
+msgid "The PNG stereo mark (sTER) describes only two pictures side by side, left or right eye first (PNG Extensions 1.4.0, section 3.6); choose side by side to save this correction."
+msgstr "PNG のステレオマーク (sTER) が表せるのは、左右に並んだ 2 つの画像 (左目または右目が先) だけです (PNG Extensions 1.4.0、3.6 節)。この補正を保存するにはサイドバイサイドを選択してください。"
+
+msgctxt "Stereo::PictureSave|"
+msgid "The PNG stereo mark (sTER) starts the right picture on a column divisible by eight (PNG Extensions 1.4.0, section 3.6); in this picture, %1 pixels wide, that would cut the two pictures elsewhere than where they are shown."
+msgstr "PNG のステレオマーク (sTER) は右の画像を 8 で割り切れる列から始めます (PNG Extensions 1.4.0、3.6 節)。幅 %1 ピクセルのこの画像では、表示されている位置とは別の場所で 2 つの画像が分かれてしまいます。"
+
+msgctxt "Stereo::PictureSave|"
+msgid "PNG has no mark that says a picture is not 3D (PNG Extensions 1.4.0, section 3.6, marks only stereo pairs), and without a mark this picture is shown as a pair by its shape."
+msgstr "PNG には画像が 3D ではないことを示すマークがありません (PNG Extensions 1.4.0、3.6 節はステレオペアだけを示します)。マークがないと、この画像は形からペアとして表示されます。"
