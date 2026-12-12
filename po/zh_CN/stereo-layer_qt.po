@@ -364,8 +364,8 @@ msgid "This file has no 3D correction to save."
 msgstr "此文件没有可保存的 3D 校正。"
 
 msgctxt "Stereo::Picture|"
-msgid "A correction can be saved into JPEG, JPS and MPO pictures only; this file has another format."
-msgstr "校正只能保存到 JPEG、JPS 和 MPO 图片中;此文件是其他格式。"
+msgid "A correction can be saved into JPEG, JPS, MPO and PNG pictures only; this file has another format."
+msgstr "校正只能保存到 JPEG、JPS、MPO 和 PNG 图片中；此文件是其他格式。"
 
 msgctxt "Stereo::FileChoiceMenu|"
 msgid "One view after the other"
@@ -454,3 +454,23 @@ msgstr "无法解码此动画图片的第 %1 帧：%2。"
 msgctxt "Stereo::AnimatedPicture|"
 msgid "This animated picture has no frame %1."
 msgstr "此动画图片没有第 %1 帧。"
+
+msgctxt "Stereo::PictureSave|"
+msgid "The PNG chunks are truncated or invalid."
+msgstr "PNG 数据块已截断或无效。"
+
+msgctxt "Stereo::PictureSave|"
+msgid "This PNG carries a digital signature (dSIG), which any change to the file would break."
+msgstr "此 PNG 带有数字签名 (dSIG)，对文件的任何更改都会使其失效。"
+
+msgctxt "Stereo::PictureSave|"
+msgid "The PNG stereo mark (sTER) describes only two pictures side by side, left or right eye first (PNG Extensions 1.4.0, section 3.6); choose side by side to save this correction."
+msgstr "PNG 立体标记 (sTER) 只能描述左右并排的两张图（左眼或右眼在前）（PNG Extensions 1.4.0，第 3.6 节）；要保存此校正，请选择左右并排。"
+
+msgctxt "Stereo::PictureSave|"
+msgid "The PNG stereo mark (sTER) starts the right picture on a column divisible by eight (PNG Extensions 1.4.0, section 3.6); in this picture, %1 pixels wide, that would cut the two pictures elsewhere than where they are shown."
+msgstr "PNG 立体标记 (sTER) 让右图从能被 8 整除的列开始（PNG Extensions 1.4.0，第 3.6 节）；在这张宽 %1 像素的图片中，这会在与显示位置不同的地方切分两张图。"
+
+msgctxt "Stereo::PictureSave|"
+msgid "PNG has no mark that says a picture is not 3D (PNG Extensions 1.4.0, section 3.6, marks only stereo pairs), and without a mark this picture is shown as a pair by its shape."
+msgstr "PNG 没有表示图片不是 3D 的标记（PNG Extensions 1.4.0，第 3.6 节只标记立体图对），没有标记时，这张图片会因其形状显示为一对。"

@@ -419,12 +419,13 @@ Picture::SaveResult Picture::saveFileChoice(const QString &path)
     if (!found && !userSwapEyes(path)) {
         return {false, QCoreApplication::translate("Stereo::Picture", "This file has no 3D correction to save.")};
     }
-    // The shared save rewrites the descriptor of a JPEG, JPS or MPO file; say so plainly for any other format instead of
-    // a JPEG parser's message.
+    // The shared save rewrites the descriptor of a JPEG, JPS or MPO file and the sTER chunk of a PNG; say so plainly for
+    // any other format instead of a parser's message.
     QFile file(path);
-    if (!file.open(QIODevice::ReadOnly) || file.read(2) != QByteArray("\xff\xd8", 2)) {
+    const QByteArray head = file.open(QIODevice::ReadOnly) ? file.read(8) : QByteArray();
+    if (!head.startsWith(QByteArray("\xff\xd8", 2)) && head != QByteArray::fromHex("89504e470d0a1a0a")) {
         return {false,
-            QCoreApplication::translate("Stereo::Picture", "A correction can be saved into JPEG, JPS and MPO pictures only; this file has another format.")};
+            QCoreApplication::translate("Stereo::Picture", "A correction can be saved into JPEG, JPS, MPO and PNG pictures only; this file has another format.")};
     }
     file.close();
     // the shared save takes the stored choice itself and clears it when the file carries it

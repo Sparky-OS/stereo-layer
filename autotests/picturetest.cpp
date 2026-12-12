@@ -1830,11 +1830,12 @@ void PictureTest::fileChoice()
         qWarning("This file system keeps no extended attributes: the legacy swap is not checked");
     }
 
-    // a format the shared save cannot write says why, and the choice stays
+    // a correction the shared save cannot write says why, and the choice stays: PNG has no mark for "not 3D" (PNG
+    // Extensions 1.4.0, 3.6, marks only stereo pairs), and this picture is a pair by its shape without one (ORDER 746)
     QVERIFY(Picture::setFileChoice(wide, flat));
     const Picture::SaveResult saved = Picture::saveFileChoice(wide);
     QVERIFY(!saved.success);
-    QVERIFY2(saved.error.contains(QLatin1String("JPEG, JPS and MPO")), qPrintable(saved.error));
+    QVERIFY2(saved.error.contains(QLatin1String("not 3D")), qPrintable(saved.error));
     QCOMPARE(Picture::fileChoice(wide).view, Picture::View::Mono);
     QCOMPARE(fileState(wide), untouched);
     QVERIFY(!Picture::saveFileChoice(marked).success);

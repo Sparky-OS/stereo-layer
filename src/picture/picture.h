@@ -166,9 +166,11 @@ public:
         bool success = false;
         QString error;
     };
-    // Only call after the person accepts Save to file. Rewrites metadata without recompression,
-    // verifies a temporary file before atomic replacement. View::Mono writes a mono
-    // descriptor; LeftOnly/RightOnly keep both views. The legacy swap xattr is consumed on success.
+    // Only call after the person accepts Save to file. Rewrites metadata without recompression (a JPS or MPO descriptor,
+    // a PNG's sTER chunk), verifies a temporary file before atomic replacement. View::Mono writes a mono
+    // descriptor (a PNG loses its sTER chunk); LeftOnly/RightOnly keep both views. The legacy swap xattr is consumed on
+    // success. A PNG takes only what sTER describes (PNG Extensions 1.4.0, 3.6): two pictures side by side, cut where
+    // its decoder cuts them; anything else is refused with the reason.
     // What is saved is the file as load(path, options) shows it: the caller's options together with the file's
     // stored choice (setFileChoice()), combined as load() combines them. On success the file carries all of it, so
     // the stored choice is cleared here, for every program, and the file's thumbnails are made again; the caller clears

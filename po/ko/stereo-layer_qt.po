@@ -364,8 +364,8 @@ msgid "This file has no 3D correction to save."
 msgstr "이 파일에는 저장할 3D 보정이 없습니다."
 
 msgctxt "Stereo::Picture|"
-msgid "A correction can be saved into JPEG, JPS and MPO pictures only; this file has another format."
-msgstr "보정은 JPEG, JPS, MPO 사진에만 저장할 수 있습니다. 이 파일은 다른 형식입니다."
+msgid "A correction can be saved into JPEG, JPS, MPO and PNG pictures only; this file has another format."
+msgstr "보정은 JPEG, JPS, MPO, PNG 그림에만 저장할 수 있습니다. 이 파일은 다른 형식입니다."
 
 msgctxt "Stereo::FileChoiceMenu|"
 msgid "One view after the other"
@@ -454,3 +454,23 @@ msgstr "이 애니메이션 그림의 %1번 프레임을 디코딩할 수 없습
 msgctxt "Stereo::AnimatedPicture|"
 msgid "This animated picture has no frame %1."
 msgstr "이 애니메이션 그림에 %1번 프레임이 없습니다."
+
+msgctxt "Stereo::PictureSave|"
+msgid "The PNG chunks are truncated or invalid."
+msgstr "PNG 청크가 잘렸거나 올바르지 않습니다."
+
+msgctxt "Stereo::PictureSave|"
+msgid "This PNG carries a digital signature (dSIG), which any change to the file would break."
+msgstr "이 PNG에는 디지털 서명(dSIG)이 있어 파일을 바꾸면 서명이 깨집니다."
+
+msgctxt "Stereo::PictureSave|"
+msgid "The PNG stereo mark (sTER) describes only two pictures side by side, left or right eye first (PNG Extensions 1.4.0, section 3.6); choose side by side to save this correction."
+msgstr "PNG 스테레오 표시(sTER)는 좌우로 나란한 두 그림(왼쪽 눈 또는 오른쪽 눈 먼저)만 나타냅니다(PNG Extensions 1.4.0, 3.6절). 이 보정을 저장하려면 좌우 나란히를 선택하십시오."
+
+msgctxt "Stereo::PictureSave|"
+msgid "The PNG stereo mark (sTER) starts the right picture on a column divisible by eight (PNG Extensions 1.4.0, section 3.6); in this picture, %1 pixels wide, that would cut the two pictures elsewhere than where they are shown."
+msgstr "PNG 스테레오 표시(sTER)는 오른쪽 그림을 8로 나누어떨어지는 열에서 시작합니다(PNG Extensions 1.4.0, 3.6절). 너비가 %1픽셀인 이 그림에서는 두 그림이 표시되는 곳과 다른 곳에서 나뉘게 됩니다."
+
+msgctxt "Stereo::PictureSave|"
+msgid "PNG has no mark that says a picture is not 3D (PNG Extensions 1.4.0, section 3.6, marks only stereo pairs), and without a mark this picture is shown as a pair by its shape."
+msgstr "PNG에는 그림이 3D가 아니라고 나타내는 표시가 없으며(PNG Extensions 1.4.0, 3.6절은 스테레오 쌍만 표시합니다), 표시가 없으면 이 그림은 모양 때문에 쌍으로 표시됩니다."

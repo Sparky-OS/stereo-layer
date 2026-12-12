@@ -1,4 +1,4 @@
-# Saving a correction without recompressing JPEG
+# Saving a correction without recompressing JPEG or PNG
 
 Call `Stereo::Picture::saveCorrection(path, options)` only after the person accepts **Save to file**.
 It never runs during loading. The caller owns its per-file settings: on success clear the saved packing, eye order and swap;
@@ -44,6 +44,23 @@ The format plugin still owns encoded image saves; this API owns metadata-only fi
   together, preserving the physical base camera and its calibration values. MPEntry offsets, sizes, dependency references,
   and every other attribute remain byte-identical. An existing complete pair with valid B101/B204 fields is required;
   creating missing MPF structures would require relocating all indexed metadata and is refused.
+* Extensions to the PNG 1.2 Specification, version 1.4.0, section 3.6, "sTER Indicator of Stereo Image"
+  ([the register](http://www.libpng.org/pub/png/spec/register/pngext-1.4.0-pdg.html); in it since 1.3.0), and the
+  W3C PNG Specification, third edition (2025), 5.2 to 5.6 for the signature, the chunk layout, the CRC and the order.
+  The chunk holds one byte: "0: cross-fuse layout" ("the right-eye image appears at the left") and "1: diverging-fuse
+  layout" ("the left-eye image appears at the left"); "If present, the sTER chunk must appear before the first IDAT
+  chunk", and only one is allowed ("Multiple OK? No", section 2). It is written right after IHDR; an older sTER chunk
+  anywhere is dropped; every other chunk and any bytes after IEND are kept as they are.
+  The subimages "are arranged side-by-side", and a decoder splits an image W wide by "padding := 15 - ((W - 1) mod 16);
+  if (padding > 7) then error; subimage_width := (W - padding) / 2", the right subimage starting "on a column that is
+  evenly divisible by eight". So a PNG takes a correction only when the eyes it shows are what that split gives: a marked
+  pair keeps its padding, and a pair cut in halves (chosen by hand, or a pair by its shape) needs a width divisible by 16.
+  Any other width is refused with the width named; nothing is padded, cut or converted (Daniel, 2026-11-01: "either it
+  works or not and the user must know"). Top and bottom, rows, columns, checkerboard, depth layouts and anaglyphs have
+  no sTER value and are refused. `View::Mono` removes the chunk; PNG has no mark that says "not 3D", so a picture that
+  would still be a pair by its shape without the chunk is refused with that reason. A PNG with a digital signature
+  (dSIG, "In pairs, immediately after IHDR and before IEND", section 2) is refused, since any change would break it.
+  The same rule is sView's (`StPngStereo::setupSter`, the edition's picture viewer).
 * ITU-T T.81 (1992), [Annex B](https://www.w3.org/Graphics/JPEG/itu-t81.pdf): JPEG markers,
   segment lengths, SOS scans, FF00 byte stuffing and restart markers. All scans through EOI are parsed;
   fake signatures inside metadata or entropy are never treated as descriptors.
@@ -64,5 +81,11 @@ This is not a JPS restriction or a need for DQT; APP3 insertion itself has no DQ
 Symbolic links are refused. A hard-link path is atomically replaced; other hard links retain the original inode.
 The operation keeps the file contents and metadata in memory; it targets photographs, not arbitrarily large data streams.
 
+A PNG goes through the same transaction: only its sTER chunk changes, the candidate is read back and shown through the
+ordinary loader, and its eyes must be the chosen eyes before the rename.
+
 `picturesavetest` checks layout/order read-back, the JPS and MPO fields independently, every byte outside the descriptor,
-progressive scans, refusal without file changes, and consumption of the legacy swap attribute.
+progressive scans, refusal without file changes, and consumption of the legacy swap attribute; for PNG, both modes, a
+padded marked pair, every chunk but sTER kept in its order with the bytes after IEND, each refusal with its reason and
+the file and stored choice untouched, and the width refusal in the ten languages (its own chunk writer and parser are
+the oracle).

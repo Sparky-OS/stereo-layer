@@ -1,3 +1,25 @@
+stereo-layer (1.24.1-1) unstable; urgency=medium
+
+  * Picture::saveCorrection() and saveFileChoice() save a correction into a
+    PNG as its sTER chunk (Extensions to the PNG 1.2 Specification, version
+    1.4.0, section 3.6; ORDER 746): mode 1 for the left eye's picture on the
+    left, mode 0 for the right eye's, one chunk right after IHDR, every other
+    chunk and byte kept, read back and shown through the picture loader
+    before the file is replaced, the stored choice cleared, as for JPEG. The
+    rule is sView's (StPngStereo::setupSter). Before, every PNG was refused:
+    "A correction can be saved into JPEG, JPS and MPO pictures only".
+  * What sTER cannot describe is refused with its reason, the file and the
+    stored choice untouched, nothing padded or converted: a width the
+    register's decoder would split elsewhere than the shown halves (a pair
+    cut in halves needs a width divisible by 16), any packing but side by
+    side, an anaglyph, Not 3D on a picture that stays a pair by its shape
+    (PNG has no mark for "not 3D"), a signed PNG (dSIG), a broken datastream.
+    The five sentences and the changed one are in the ten languages.
+  * The JPEG, JPS and MPO saves share the transaction with the PNG save; their
+    bytes and refusals are unchanged.
+
+ -- Daniel Ramos (Capitain Jack) <Capitain_Jack@yahoo.com>  Sat, 12 Dec 2026 14:30:00 +0000
+
 stereo-layer (1.24.0-1) unstable; urgency=medium
 
   * libstereo-policy: depth layers (queue row 148, Daniel's design of
