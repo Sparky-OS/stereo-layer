@@ -79,7 +79,268 @@ class PictureSaveTest : public QObject
         }
         return fields.size() == 4;
     }
+    // Independent PNG oracle (PNG 3rd edition, 5.3 and 5.5; PNG Extensions 1.4.0, 3.6): a chunk with its CRC, a picture
+    // of two labelled halves (red left, blue right, a gap column of green where the register puts padding), and the
+    // chunks of a datastream as (type, data) pairs; no calls to the production code.
+    static QByteArray chunk(const QByteArray &type, const QByteArray &data)
+    {
+        QByteArray out(4, Qt::Uninitialized);
+        qToBigEndian<quint32>(quint32(data.size()), out.data());
+        const QByteArray body = type + data;
+        quint32 crc = 0xffffffffu;
+        for (const char c : body) {
+            crc ^= quint8(c);
+            for (int k = 0; k < 8; ++k)
+                crc = crc & 1 ? 0xedb88320u ^ (crc >> 1) : crc >> 1;
+        }
+        QByteArray tail(4, Qt::Uninitialized);
+        qToBigEndian<quint32>(crc ^ 0xffffffffu, tail.data());
+        return out + body + tail;
+    }
+    static QByteArray png(int width, int height, int mode, int padding = 0)
+    {
+        QImage image(width, height, QImage::Format_RGB32);
+        const int eye = (width - padding) / 2;
+        for (int y = 0; y < height; ++y)
+            for (int x = 0; x < width; ++x)
+                image.setPixelColor(x, y, x < eye ? QColor(Qt::red) : x < eye + padding ? QColor(Qt::green) : QColor(Qt::blue));
+        QByteArray bytes;
+        QBuffer buffer(&bytes);
+        buffer.open(QIODevice::WriteOnly);
+        image.save(&buffer, "PNG");
+        if (mode >= 0)
+            bytes.insert(33, chunk("sTER", QByteArray(1, char(mode)))); // after the signature (8) and IHDR (25)
+        return bytes;
+    }
+    static QList<QPair<QByteArray, QByteArray>> chunks(const QByteArray &bytes, QByteArray *trailing = nullptr)
+    {
+        QList<QPair<QByteArray, QByteArray>> result;
+        qsizetype pos = 8;
+        while (pos + 12 <= bytes.size()) {
+            const quint32 length = qFromBigEndian<quint32>(bytes.constData() + pos);
+            const QByteArray type = bytes.mid(pos + 4, 4), data = bytes.mid(pos + 8, length);
+            if (chunk(type, data) != bytes.mid(pos, 12 + length))
+                return {}; // a CRC that does not match
+            result.append({type, data});
+            pos += 12 + length;
+            if (type == "IEND")
+                break;
+        }
+        if (trailing)
+            *trailing = bytes.mid(pos);
+        return result;
+    }
+    static QByteArray readFile(const QString &path)
+    {
+        QFile file(path);
+        return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
+    }
+    static bool writeFile(const QString &path, const QByteArray &bytes)
+    {
+        QFile file(path);
+        return file.open(QIODevice::WriteOnly | QIODevice::Truncate) && file.write(bytes) == bytes.size();
+    }
 private Q_SLOTS:
+    void pngCorrect_data()
+    {
+        QTest::addColumn<int>("width");
+        QTest::addColumn<int>("padding");
+        QTest::addColumn<int>("mode");
+        QTest::addColumn<int>("layout");
+        QTest::addColumn<bool>("rightFirst");
+        QTest::addColumn<bool>("swap");
+        QTest::addColumn<int>("expected");
+        const int none = int(Picture::Layout::None), sbs = int(Picture::Layout::SideBySide);
+        // the mark the file has, the correction, and the mode PNG Extensions 1.4.0 3.6 gives it: "When mode==0, the
+        // right-eye image appears at the left ... When mode==1, the left-eye image appears at the left"
+        QTest::newRow("marked mode 1, swapped") << 64 << 0 << 1 << none << false << true << 0;
+        QTest::newRow("marked mode 0, swapped") << 64 << 0 << 0 << none << false << true << 1;
+        QTest::newRow("marked with 2 padding columns, swapped") << 62 << 2 << 1 << none << false << true << 0;
+        QTest::newRow("unmarked, side by side left first") << 64 << 0 << -1 << sbs << false << false << 1;
+        QTest::newRow("unmarked, side by side right first") << 64 << 0 << -1 << sbs << true << false << 0;
+        QTest::newRow("unmarked pair by its shape, swapped") << 64 << 0 << -1 << none << false << true << 0;
+        QTest::newRow("marked mode 1, chosen side by side right first") << 64 << 0 << 1 << sbs << true << false << 0;
+    }
+    void pngCorrect()
+    {
+        // ORDER 746: a correction saved into a PNG is its sTER chunk, written right after IHDR, every other chunk and
+        // byte kept, read back through the picture loader; the stored choice is cleared.
+        QFETCH(int, width);
+        QFETCH(int, padding);
+        QFETCH(int, mode);
+        QFETCH(int, layout);
+        QFETCH(bool, rightFirst);
+        QFETCH(bool, swap);
+        QFETCH(int, expected);
+        QTemporaryDir dir;
+        qputenv("XDG_STATE_HOME", QFile::encodeName(dir.filePath(QStringLiteral("state"))));
+        qputenv("XDG_CACHE_HOME", QFile::encodeName(dir.filePath(QStringLiteral("cache"))));
+        const auto restore = qScopeGuard([] {
+            qunsetenv("XDG_STATE_HOME");
+            qunsetenv("XDG_CACHE_HOME");
+        });
+        const QString path = dir.filePath(QStringLiteral("picture.png"));
+        // a tEXt chunk before the image data and bytes after IEND, both kept as they are
+        QByteArray bytes = png(width, 24, mode, padding);
+        bytes.insert(bytes.indexOf("IDAT") - 4, chunk("tEXt", QByteArray("Comment\0kept", 12)));
+        bytes += QByteArray("after the end");
+        QVERIFY(writeFile(path, bytes));
+        Picture::Options choice;
+        choice.inputLayout = Picture::Layout(layout);
+        choice.inputOrder = rightFirst ? Picture::EyeOrder::RightFirst : Picture::EyeOrder::LeftFirst;
+        choice.swapEyes = swap;
+        QVERIFY(Picture::setFileChoice(path, choice));
+        const auto shown = Picture::load(path, {}, Stereo::OutputMode::Stereo);
+        QVERIFY(shown.isStereo());
+        const auto saved = Picture::saveFileChoice(path);
+        QVERIFY2(saved.success, qPrintable(saved.error));
+        QVERIFY(!Picture::hasFileChoice(path));
+        const QByteArray after = readFile(path);
+        QByteArray trailing;
+        const auto written = chunks(after, &trailing);
+        QVERIFY(!written.isEmpty());
+        QCOMPARE(written[0].first, QByteArray("IHDR"));
+        QCOMPARE(written[1], qMakePair(QByteArray("sTER"), QByteArray(1, char(expected))));
+        int stereo = 0;
+        for (const auto &c : written)
+            stereo += c.first == "sTER";
+        QCOMPARE(stereo, 1);
+        QCOMPARE(trailing, QByteArray("after the end"));
+        // every other chunk as it was, in its order
+        auto withoutStereo = [](QList<QPair<QByteArray, QByteArray>> list) {
+            list.removeIf([](const auto &c) {
+                return c.first == "sTER";
+            });
+            return list;
+        };
+        QCOMPARE(withoutStereo(written), withoutStereo(chunks(bytes)));
+        // and the file alone now shows what the person saw
+        const auto reread = Picture::load(path, {}, Stereo::OutputMode::Stereo);
+        QVERIFY(reread.isStereo());
+        QCOMPARE(reread.source, Picture::Source::FileMark);
+        QCOMPARE(reread.left.convertToFormat(QImage::Format_RGBA8888), shown.left.convertToFormat(QImage::Format_RGBA8888));
+        QCOMPARE(reread.right.convertToFormat(QImage::Format_RGBA8888), shown.right.convertToFormat(QImage::Format_RGBA8888));
+    }
+    void pngRefused_data()
+    {
+        QTest::addColumn<QByteArray>("bytes");
+        QTest::addColumn<int>("layout");
+        QTest::addColumn<int>("anaglyph");
+        QTest::addColumn<int>("view");
+        QTest::addColumn<QString>("reason");
+        const int none = int(Picture::Layout::None), sbs = int(Picture::Layout::SideBySide);
+        const int stereo = int(Picture::View::Stereo), mono = int(Picture::View::Mono);
+        // 3.6's decoder: "padding := 15 - ((W - 1) mod 16); if (padding > 7) then error": 40 gives 8
+        QTest::newRow("40 wide: no split") << png(40, 16, -1) << sbs << 0 << stereo << QStringLiteral("40 pixels wide");
+        // 60 gives padding 4 and subimages of 28, not the halves of 30 the person sees
+        QTest::newRow("60 wide: another split") << png(60, 24, -1) << sbs << 0 << stereo << QStringLiteral("60 pixels wide");
+        // "They are arranged side-by-side": nothing else has a value
+        QTest::newRow("top and bottom") << png(32, 48, -1) << int(Picture::Layout::TopAndBottom) << 0 << stereo << QStringLiteral("only two pictures side by side");
+        QTest::newRow("columns") << png(64, 24, 1) << int(Picture::Layout::Columns) << 0 << stereo << QStringLiteral("only two pictures side by side");
+        QTest::newRow("red/cyan") << png(64, 24, -1) << none << int(Picture::AnaglyphColorPair::RedCyan) << stereo
+                                  << QStringLiteral("only two pictures side by side");
+        // no mark says "not 3D", and the shape of a pair stays one
+        QTest::newRow("not 3D, unmarked pair") << png(64, 24, -1) << none << 0 << mono << QStringLiteral("not 3D");
+        QTest::newRow("not 3D, marked pair") << png(64, 24, 1) << none << 0 << mono << QStringLiteral("not 3D");
+        QByteArray signedPng = png(64, 24, 1);
+        signedPng.insert(33, chunk("dSIG", QByteArray("signature")));
+        QTest::newRow("signed") << signedPng << none << 0 << stereo << QStringLiteral("dSIG");
+        QTest::newRow("truncated") << png(64, 24, 1).chopped(5) << none << 0 << stereo << QStringLiteral("truncated");
+    }
+    void pngRefused()
+    {
+        // Every PNG correction sTER cannot carry is refused with its reason; the file and the stored choice stay.
+        QFETCH(QByteArray, bytes);
+        QFETCH(int, layout);
+        QFETCH(int, anaglyph);
+        QFETCH(int, view);
+        QFETCH(QString, reason);
+        QTemporaryDir dir;
+        qputenv("XDG_STATE_HOME", QFile::encodeName(dir.filePath(QStringLiteral("state"))));
+        qputenv("XDG_CACHE_HOME", QFile::encodeName(dir.filePath(QStringLiteral("cache"))));
+        const auto restore = qScopeGuard([] {
+            qunsetenv("XDG_STATE_HOME");
+            qunsetenv("XDG_CACHE_HOME");
+        });
+        const QString path = dir.filePath(QStringLiteral("picture.png"));
+        QVERIFY(writeFile(path, bytes));
+        Picture::Options choice;
+        choice.inputLayout = Picture::Layout(layout);
+        choice.anaglyph = Picture::AnaglyphColorPair(anaglyph);
+        choice.view = Picture::View(view);
+        choice.swapEyes = layout == int(Picture::Layout::None) && anaglyph == 0 && view != int(Picture::View::Mono);
+        QVERIFY(Picture::setFileChoice(path, choice));
+        const auto kept = Picture::fileChoice(path);
+        const auto result = Picture::saveFileChoice(path);
+        QVERIFY2(!result.success, "Unexpected successful save");
+        QVERIFY2(result.error.contains(reason), qPrintable(result.error));
+        QCOMPARE(readFile(path), bytes);
+        QVERIFY(Picture::hasFileChoice(path));
+        QCOMPARE(Picture::fileChoice(path).inputLayout, kept.inputLayout);
+        QCOMPARE(Picture::fileChoice(path).view, kept.view);
+        QCOMPARE(QDir(dir.path()).entryList(QDir::Files | QDir::Hidden | QDir::NoDotAndDotDot).size(), 1);
+    }
+    void pngNotThreeD()
+    {
+        // Not 3D on a marked pair outside the shape of a pair: the file loses its sTER chunk, every other byte kept
+        QTemporaryDir dir;
+        qputenv("XDG_STATE_HOME", QFile::encodeName(dir.filePath(QStringLiteral("state"))));
+        const auto restore = qScopeGuard([] {
+            qunsetenv("XDG_STATE_HOME");
+        });
+        const QString path = dir.filePath(QStringLiteral("picture.pns"));
+        const QByteArray bytes = png(64, 64, 1);
+        QVERIFY(writeFile(path, bytes));
+        QVERIFY(Picture::load(path, {}, Stereo::OutputMode::Stereo).isStereo());
+        Picture::Options flat;
+        flat.view = Picture::View::Mono;
+        const auto result = Picture::saveCorrection(path, flat);
+        QVERIFY2(result.success, qPrintable(result.error));
+        QByteArray expected = bytes;
+        expected.remove(33, 13);
+        QCOMPARE(readFile(path), expected);
+        QVERIFY(!Picture::load(path, {}, Stereo::OutputMode::Stereo).isStereo());
+    }
+    void pngTranslations_data()
+    {
+        QTest::addColumn<QString>("language");
+        QTest::addColumn<QString>("expected");
+        const char *languages[] = { "en", "de", "es", "fr", "ja", "ko", "pl", "pt_BR", "zh_CN", "zh_TW" };
+        const char *messages[] = {
+            "The PNG stereo mark (sTER) starts the right picture on a column divisible by eight (PNG Extensions 1.4.0, section 3.6); in this picture, 40 pixels wide, that would cut the two pictures elsewhere than where they are shown.",
+            "Die PNG-Stereomarkierung (sTER) lässt das rechte Bild in einer durch acht teilbaren Spalte beginnen (PNG Extensions 1.4.0, Abschnitt 3.6); in diesem 40 Pixel breiten Bild würde das die beiden Bilder an einer anderen Stelle trennen, als sie angezeigt werden.",
+            "La marca estéreo de PNG (sTER) hace empezar la imagen derecha en una columna divisible por ocho (PNG Extensions 1.4.0, sección 3.6); en esta imagen de 40 píxeles de ancho, eso cortaría las dos imágenes en otro lugar que donde se muestran.",
+            "Le marqueur stéréo PNG (sTER) fait commencer l’image droite sur une colonne divisible par huit (PNG Extensions 1.4.0, section 3.6) ; dans cette image de 40 pixels de large, cela couperait les deux images ailleurs qu’à l’endroit où elles sont affichées.",
+            "PNG のステレオマーク (sTER) は右の画像を 8 で割り切れる列から始めます (PNG Extensions 1.4.0、3.6 節)。幅 40 ピクセルのこの画像では、表示されている位置とは別の場所で 2 つの画像が分かれてしまいます。",
+            "PNG 스테레오 표시(sTER)는 오른쪽 그림을 8로 나누어떨어지는 열에서 시작합니다(PNG Extensions 1.4.0, 3.6절). 너비가 40픽셀인 이 그림에서는 두 그림이 표시되는 곳과 다른 곳에서 나뉘게 됩니다.",
+            "Znacznik stereo PNG (sTER) zaczyna prawy obraz w kolumnie podzielnej przez osiem (PNG Extensions 1.4.0, sekcja 3.6); w tym obrazie o szerokości 40 pikseli podzieliłby oba obrazy w innym miejscu niż są wyświetlane.",
+            "A marca estéreo do PNG (sTER) começa a imagem direita numa coluna divisível por oito (PNG Extensions 1.4.0, seção 3.6); nesta imagem de 40 pixels de largura, isso dividiria as duas imagens em outro lugar que não onde são mostradas.",
+            "PNG 立体标记 (sTER) 让右图从能被 8 整除的列开始（PNG Extensions 1.4.0，第 3.6 节）；在这张宽 40 像素的图片中，这会在与显示位置不同的地方切分两张图。",
+            "PNG 立體標記 (sTER) 讓右圖從能被 8 整除的欄開始（PNG Extensions 1.4.0，第 3.6 節）；在這張寬 40 像素的圖片中，這會在與顯示位置不同的地方切分兩張圖。" };
+        for (int i = 0; i < 10; ++i)
+            QTest::newRow(languages[i]) << QString::fromUtf8(languages[i]) << QString::fromUtf8(messages[i]);
+    }
+    void pngTranslations()
+    {
+        // the refusal a person meets most, in the edition's ten languages
+        QFETCH(QString, language);
+        QFETCH(QString, expected);
+        QTemporaryDir dir;
+        const QString path = dir.filePath(QStringLiteral("picture.png"));
+        QVERIFY(writeFile(path, png(40, 16, -1)));
+        Picture::Options options;
+        options.inputLayout = Picture::Layout::SideBySide;
+        QTranslator translator;
+        if (language != QLatin1String("en")) {
+            QVERIFY(translator.load(QStringLiteral(SAVE_TRANSLATIONS_DIR) + QLatin1Char('/') + language + QStringLiteral("/stereo-layer_qt.qm")));
+            QVERIFY(QCoreApplication::installTranslator(&translator));
+        }
+        const auto result = Picture::saveCorrection(path, options);
+        if (language != QLatin1String("en"))
+            QCoreApplication::removeTranslator(&translator);
+        QCOMPARE(result.error, expected);
+        QVERIFY(!result.success);
+    }
     void correct_data()
     {
         QTest::addColumn<QByteArray>("format");
