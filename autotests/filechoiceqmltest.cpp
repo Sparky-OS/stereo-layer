@@ -101,11 +101,15 @@ private Q_SLOTS:
             QStringList qml;
             for (FileChoiceEntries *group : {choice.top(), choice.whole(), choice.interleaved(), choice.sequence(), choice.anaglyph(), choice.depth()}) {
                 qml += modelLabels(group);
+                // the two sizes of the views follow the packings they are the sizes of (row 747)
+                if (group == choice.whole()) {
+                    qml << choice.halfViewsText() << choice.fullViewsText();
+                }
             }
             qml.append(choice.swapText());
             const QStringList widgets = widgetEntries(&menu);
             QCOMPARE(qml, widgets);
-            QCOMPARE(qml.size(), 28);
+            QCOMPARE(qml.size(), 30);
             QCOMPARE(choice.title(), menu.title());
             QCOMPARE(choice.sequence()->offered(), video);
         }
@@ -202,7 +206,9 @@ private Q_SLOTS:
                 checked.append(action->text());
             }
         }
-        QCOMPARE(checked, QStringList{QStringLiteral("Side by side, right eye first")});
+        // and the size of its views, a question for a picture without a mark given side by side (row 747): two
+        // pictures side by side at 4:1 are full size views by the guess
+        QCOMPARE(checked, (QStringList{QStringLiteral("Side by side, right eye first"), QStringLiteral("Full size views")}));
         // the swap
         choice.setSwapEyes(true);
         QVERIFY(choice.swapEyes());
@@ -420,6 +426,58 @@ private Q_SLOTS:
         QCOMPARE(toggled.count(), 1);
         QVERIFY(!widgets.isChecked());
         QCOMPARE(store.entryList(QDir::Files, QDir::Name), before);
+    }
+
+    void theViewSizeInBothFaces()
+    {
+        // Row 747: a picture without a mark given side by side has a size of views to choose, in both faces, from one
+        // state: the guess first (a 16:9 frame holds half size views), the person's word after; a video never.
+        QImage frame(64, 36, QImage::Format_RGB32);
+        frame.fill(Qt::red);
+        const QString path = m_dir.filePath(QStringLiteral("half.png"));
+        QVERIFY(frame.save(path));
+        FileChoice choice;
+        FileChoiceMenu menu;
+        choice.setSources({QUrl::fromLocalFile(path)});
+        menu.setFiles({path});
+        const auto action = [&menu](const QString &text) -> QAction * {
+            const QList<QAction *> all = menu.findChildren<QAction *>();
+            for (QAction *candidate : all) {
+                if (candidate->text() == text) {
+                    return candidate;
+                }
+            }
+            return nullptr;
+        };
+        QAction *half = action(choice.halfViewsText());
+        QAction *full = action(choice.fullViewsText());
+        QVERIFY(half && full);
+        // no packing chosen: no size to choose
+        QVERIFY(!choice.viewSizeOffered());
+        QVERIFY(!half->isVisible() && !full->isVisible());
+        QVERIFY(choice.choose(QStringLiteral("sideBySideLeftFirst")));
+        menu.setFiles({path});
+        QVERIFY(choice.viewSizeOffered());
+        QVERIFY(choice.halfViews());
+        QVERIFY(half->isVisible() && half->isChecked() && !full->isChecked());
+        // the person's word, from the widgets' face, read by the QML face
+        full->trigger();
+        QCOMPARE(Picture::fileViewSize(path), Picture::ViewSize::Full);
+        choice.refresh();
+        QVERIFY(choice.viewSizeOffered() && !choice.halfViews());
+        QVERIFY(full->isChecked() && !half->isChecked());
+        // and back from the QML face
+        choice.setHalfViews(true);
+        menu.setFiles({path});
+        QCOMPARE(Picture::fileViewSize(path), Picture::ViewSize::Half);
+        QVERIFY(half->isChecked());
+        // a video's views are sized by its stream: the question is not offered
+        choice.setContent(FileChoice::Video);
+        menu.setContent(FileChoiceMenu::Content::Video);
+        QVERIFY(!choice.viewSizeOffered());
+        QVERIFY(!half->isVisible() && !full->isVisible());
+        QVERIFY(Picture::setFileChoice(path, {}));
+        QCOMPARE(Picture::fileViewSize(path), Picture::ViewSize::Unknown);
     }
 
     void thePictureShowsTheChoice()

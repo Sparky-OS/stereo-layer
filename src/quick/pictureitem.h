@@ -25,6 +25,7 @@ class STEREO_LAYER_EXPORT PictureItem : public QQuickItem
     // Empty, or why the compositor announces stereo and the picture is still shown flat (the declaration of its surface failed)
     Q_PROPERTY(QString stereoFailure READ stereoFailure NOTIFY stereoFailureChanged)
     Q_PROPERTY(bool stereo READ isStereo NOTIFY pictureChanged)
+    // The size one view is shown at (Picture::oneViewSize()), or the picture's when it is not a pair
     Q_PROPERTY(QSize pictureSize READ pictureSize NOTIFY pictureChanged)
     Q_PROPERTY(bool approximateColor READ approximateColor NOTIFY pictureChanged)
     Q_PROPERTY(QString colorDisclaimer READ colorDisclaimer CONSTANT)

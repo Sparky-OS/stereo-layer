@@ -474,3 +474,19 @@ msgstr "A marca estéreo do PNG (sTER) começa a imagem direita numa coluna divi
 msgctxt "Stereo::PictureSave|"
 msgid "PNG has no mark that says a picture is not 3D (PNG Extensions 1.4.0, section 3.6, marks only stereo pairs), and without a mark this picture is shown as a pair by its shape."
 msgstr "O PNG não tem marca que diga que uma imagem não é 3D (PNG Extensions 1.4.0, seção 3.6, marca apenas pares estéreo), e sem marca esta imagem é mostrada como um par pela sua forma."
+
+msgctxt "Stereo::FileChoiceMenu|"
+msgid "Half size views"
+msgstr "Vistas com metade do tamanho"
+
+msgctxt "Stereo::FileChoiceMenu|"
+msgid "Full size views"
+msgstr "Vistas com o tamanho inteiro"
+
+msgctxt "Stereo::FileChoiceMenu|"
+msgid "Half size views were squeezed into one picture's frame, as a 3D television or a game saves them, and each is shown at the frame's shape; full size views are whole pictures, each shown at its own shape. The size is guessed from the picture's shape; the choice is kept with the program's own state: the file is not changed."
+msgstr "Vistas com metade do tamanho foram comprimidas no quadro de uma imagem, como uma TV 3D ou um jogo as salva, e cada uma é mostrada na forma do quadro; vistas com o tamanho inteiro são imagens inteiras, cada uma mostrada na sua própria forma. O tamanho é deduzido pela forma da imagem; a escolha fica guardada no estado do próprio programa: o arquivo não é alterado."
+
+msgctxt "Stereo::PictureSave|"
+msgid "This picture's views are half size, and the 3D mark this save writes cannot say so: saved into the file, each view would be shown squeezed. The correction stays kept for this file."
+msgstr "As vistas desta imagem têm metade do tamanho, e a marca 3D que este salvamento grava não consegue dizer isso: salvas no arquivo, cada vista seria mostrada comprimida. A correção continua guardada para este arquivo."

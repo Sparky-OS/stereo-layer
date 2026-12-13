@@ -474,3 +474,19 @@ msgstr "Le marqueur stéréo PNG (sTER) fait commencer l’image droite sur une 
 msgctxt "Stereo::PictureSave|"
 msgid "PNG has no mark that says a picture is not 3D (PNG Extensions 1.4.0, section 3.6, marks only stereo pairs), and without a mark this picture is shown as a pair by its shape."
 msgstr "PNG n’a aucun marqueur indiquant qu’une image n’est pas en 3D (PNG Extensions 1.4.0, section 3.6, ne marque que les paires stéréo), et sans marqueur cette image est affichée comme une paire à cause de sa forme."
+
+msgctxt "Stereo::FileChoiceMenu|"
+msgid "Half size views"
+msgstr "Vues de demi-taille"
+
+msgctxt "Stereo::FileChoiceMenu|"
+msgid "Full size views"
+msgstr "Vues en taille réelle"
+
+msgctxt "Stereo::FileChoiceMenu|"
+msgid "Half size views were squeezed into one picture's frame, as a 3D television or a game saves them, and each is shown at the frame's shape; full size views are whole pictures, each shown at its own shape. The size is guessed from the picture's shape; the choice is kept with the program's own state: the file is not changed."
+msgstr "Les vues de demi-taille ont été comprimées dans le cadre d’une seule image, comme les enregistre un téléviseur 3D ou un jeu, et chacune est affichée à la forme du cadre ; les vues en taille réelle sont des images entières, chacune affichée à sa propre forme. La taille est déduite de la forme de l’image ; le choix est conservé dans l’état propre du programme : le fichier n’est pas modifié."
+
+msgctxt "Stereo::PictureSave|"
+msgid "This picture's views are half size, and the 3D mark this save writes cannot say so: saved into the file, each view would be shown squeezed. The correction stays kept for this file."
+msgstr "Les vues de cette image sont de demi-taille, et le marqueur 3D que cet enregistrement écrit ne peut pas l’indiquer : enregistrée dans le fichier, chaque vue serait affichée comprimée. La correction reste conservée pour ce fichier."

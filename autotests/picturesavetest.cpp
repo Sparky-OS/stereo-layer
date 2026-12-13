@@ -843,6 +843,44 @@ private Q_SLOTS:
         QCOMPARE(result.error, expected);
         QVERIFY(!result.success);
     }
+    void viewSizeWords_data()
+    {
+        QTest::addColumn<QString>("language");
+        for (const char *language : { "de", "es", "fr", "ja", "ko", "pl", "pt_BR", "zh_CN", "zh_TW" })
+            QTest::newRow(language) << QString::fromUtf8(language);
+    }
+    void viewSizeWords()
+    {
+        // The words row 747 adds are in every language's catalogue: the two sizes and their tip in the menu's context, the
+        // refusal in the save's. The menu's two are the players' (Dragon's "Side by Side, Half Size Views").
+        QFETCH(QString, language);
+        QTranslator translator;
+        QVERIFY(translator.load(QStringLiteral(SAVE_TRANSLATIONS_DIR) + QLatin1Char('/') + language + QStringLiteral("/stereo-layer_qt.qm")));
+        const struct {
+            const char *context, *text;
+        } words[] = {
+            { "Stereo::FileChoiceMenu", "Half size views" },
+            { "Stereo::FileChoiceMenu", "Full size views" },
+            { "Stereo::FileChoiceMenu",
+                "Half size views were squeezed into one picture's frame, as a 3D television or a game saves them, and each is shown at the frame's shape; "
+                "full size views are whole pictures, each shown at its own shape. The size is guessed from the picture's shape; the choice is kept with "
+                "the program's own state: the file is not changed." },
+            { "Stereo::PictureSave",
+                "This picture's views are half size, and the 3D mark this save writes cannot say so: saved into the file, each view would be shown "
+                "squeezed. The correction stays kept for this file." },
+        };
+        for (const auto &word : words) {
+            const QString translated = translator.translate(word.context, word.text);
+            QVERIFY2(!translated.isEmpty() && translated != QString::fromUtf8(word.text), word.text);
+        }
+        if (language == QLatin1String("pt_BR")) {
+            QCOMPARE(translator.translate("Stereo::FileChoiceMenu", "Half size views"), QStringLiteral("Vistas com metade do tamanho"));
+            QCOMPARE(translator.translate("Stereo::FileChoiceMenu", "Full size views"), QStringLiteral("Vistas com o tamanho inteiro"));
+        }
+        if (language == QLatin1String("de")) {
+            QCOMPARE(translator.translate("Stereo::FileChoiceMenu", "Half size views"), QStringLiteral("Ansichten in halber Größe"));
+        }
+    }
     void refuse()
     {
         QTemporaryDir dir;

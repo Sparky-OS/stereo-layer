@@ -474,3 +474,19 @@ msgstr "PNG 立体标记 (sTER) 让右图从能被 8 整除的列开始（PNG Ex
 msgctxt "Stereo::PictureSave|"
 msgid "PNG has no mark that says a picture is not 3D (PNG Extensions 1.4.0, section 3.6, marks only stereo pairs), and without a mark this picture is shown as a pair by its shape."
 msgstr "PNG 没有表示图片不是 3D 的标记（PNG Extensions 1.4.0，第 3.6 节只标记立体图对），没有标记时，这张图片会因其形状显示为一对。"
+
+msgctxt "Stereo::FileChoiceMenu|"
+msgid "Half size views"
+msgstr "半尺寸视图"
+
+msgctxt "Stereo::FileChoiceMenu|"
+msgid "Full size views"
+msgstr "全尺寸视图"
+
+msgctxt "Stereo::FileChoiceMenu|"
+msgid "Half size views were squeezed into one picture's frame, as a 3D television or a game saves them, and each is shown at the frame's shape; full size views are whole pictures, each shown at its own shape. The size is guessed from the picture's shape; the choice is kept with the program's own state: the file is not changed."
+msgstr "半尺寸视图被压缩在一张图片的画幅中，就像 3D 电视或游戏保存的那样，每个视图都按画幅的形状显示；全尺寸视图是完整的图片，每个视图按其自身的形状显示。尺寸根据图片的形状推测；此选择保存在程序自身的状态中：文件不会被更改。"
+
+msgctxt "Stereo::PictureSave|"
+msgid "This picture's views are half size, and the 3D mark this save writes cannot say so: saved into the file, each view would be shown squeezed. The correction stays kept for this file."
+msgstr "这张图片的视图是半尺寸的，而此次保存写入的 3D 标记无法表示这一点：保存到文件后，每个视图都会被压缩显示。此更正仍为该文件保留。"
