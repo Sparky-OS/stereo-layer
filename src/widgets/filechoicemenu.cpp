@@ -18,6 +18,9 @@ struct FileChoiceMenu::Private {
     QHash<int, QMenu *> groups;
     QAction *swap = nullptr;
     QAction *save = nullptr;
+    QAction *firstGroup = nullptr;
+    QAction *halfViews = nullptr;
+    QAction *fullViews = nullptr;
 };
 
 FileChoiceMenu::FileChoiceMenu(QWidget *parent)
@@ -40,6 +43,9 @@ FileChoiceMenu::FileChoiceMenu(QWidget *parent)
         } else if (group != Group::Top) {
             if (!d->groups.contains(int(group))) {
                 d->groups.insert(int(group), addMenu(FileChoiceList::groupTitle(group)));
+                if (!d->firstGroup) {
+                    d->firstGroup = d->groups.value(int(group))->menuAction();
+                }
             }
             menu = d->groups.value(int(group));
         }
@@ -52,6 +58,26 @@ FileChoiceMenu::FileChoiceMenu(QWidget *parent)
             d->list->choose(index);
         });
     }
+    // the size of the views, below the packings it is the size of (row 747); shown only where it is a question
+    auto *sizes = new QActionGroup(this);
+    d->halfViews = new QAction(FileChoiceList::halfViewsText(), this);
+    d->fullViews = new QAction(FileChoiceList::fullViewsText(), this);
+    for (QAction *size : {d->halfViews, d->fullViews}) {
+        size->setCheckable(true);
+        size->setToolTip(FileChoiceList::viewSizeToolTip());
+        sizes->addAction(size);
+    }
+    connect(d->halfViews, &QAction::triggered, this, [this] {
+        d->list->setHalfViews(true);
+    });
+    connect(d->fullViews, &QAction::triggered, this, [this] {
+        d->list->setHalfViews(false);
+    });
+    auto *before = new QAction(this);
+    before->setSeparator(true);
+    auto *after = new QAction(this);
+    after->setSeparator(true);
+    insertActions(d->firstGroup, {before, d->halfViews, d->fullViews, after});
     addSeparator();
 
     d->swap = addAction(FileChoiceList::swapText());
@@ -81,6 +107,10 @@ FileChoiceMenu::FileChoiceMenu(QWidget *parent)
             action->setChecked(d->list->isChosen(index));
             action->setText(d->list->text(index));
         }
+        d->halfViews->setVisible(d->list->isViewSizeOffered());
+        d->fullViews->setVisible(d->list->isViewSizeOffered());
+        d->halfViews->setChecked(d->list->isViewSizeOffered() && d->list->halfViews());
+        d->fullViews->setChecked(d->list->isViewSizeOffered() && !d->list->halfViews());
         d->swap->setEnabled(d->list->isSwapEnabled());
         d->swap->setChecked(d->list->swapEyes());
         d->save->setEnabled(d->list->isSaveEnabled());

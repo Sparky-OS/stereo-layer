@@ -474,3 +474,19 @@ msgstr "Znacznik stereo PNG (sTER) zaczyna prawy obraz w kolumnie podzielnej prz
 msgctxt "Stereo::PictureSave|"
 msgid "PNG has no mark that says a picture is not 3D (PNG Extensions 1.4.0, section 3.6, marks only stereo pairs), and without a mark this picture is shown as a pair by its shape."
 msgstr "PNG nie ma znacznika mówiącego, że obraz nie jest 3D (PNG Extensions 1.4.0, sekcja 3.6, oznacza tylko pary stereo), a bez znacznika ten obraz jest wyświetlany jako para ze względu na swój kształt."
+
+msgctxt "Stereo::FileChoiceMenu|"
+msgid "Half size views"
+msgstr "Widoki o połowie rozmiaru"
+
+msgctxt "Stereo::FileChoiceMenu|"
+msgid "Full size views"
+msgstr "Widoki o pełnym rozmiarze"
+
+msgctxt "Stereo::FileChoiceMenu|"
+msgid "Half size views were squeezed into one picture's frame, as a 3D television or a game saves them, and each is shown at the frame's shape; full size views are whole pictures, each shown at its own shape. The size is guessed from the picture's shape; the choice is kept with the program's own state: the file is not changed."
+msgstr "Widoki o połowie rozmiaru zostały ściśnięte do kadru jednego obrazu, tak jak zapisuje je telewizor 3D lub gra, i każdy jest wyświetlany w kształcie kadru; widoki o pełnym rozmiarze to całe obrazy, każdy wyświetlany we własnym kształcie. Rozmiar jest odgadywany z kształtu obrazu; wybór jest przechowywany we własnym stanie programu: plik nie jest zmieniany."
+
+msgctxt "Stereo::PictureSave|"
+msgid "This picture's views are half size, and the 3D mark this save writes cannot say so: saved into the file, each view would be shown squeezed. The correction stays kept for this file."
+msgstr "Widoki tego obrazu mają połowę rozmiaru, a znacznik 3D zapisywany przy tym zapisie nie potrafi tego wyrazić: po zapisaniu w pliku każdy widok byłby wyświetlany ściśnięty. Korekta pozostaje zachowana dla tego pliku."

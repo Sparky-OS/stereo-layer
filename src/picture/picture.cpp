@@ -6,6 +6,7 @@
 #include "mark_p.h"
 #include "panorama_p.h"
 #include "stereo-dibr.h"
+#include "viewsize_p.h"
 #include "stereo-policy.h"
 
 #include <QByteArrayView>
@@ -150,6 +151,9 @@ struct Decision {
     // Only the pixels can tell: anaglyph detection first, then the shape unless a panorama mark vetoes it.
     bool pixels = false;
     bool panorama = false;
+    // The file says nothing of itself: no mark, no format that is one (JPS, MPO, the .pns name), no second picture. A
+    // packing the person gives such a file has no size (row 747).
+    bool unmarked = false;
 };
 
 // What the file's marks, its format and the user's choice say, before any pixel is read.
@@ -157,6 +161,13 @@ Decision decide(const QString &fileMetadata, const QByteArray &format, const QBy
     bool overMark = false)
 {
     Decision result;
+    const bool drawing = format == "svg" || format == "svgz";
+    QString metadata = fileMetadata;
+    if (metadata.isEmpty() && format == "svg")
+        metadata = svgStereoLayout(header);
+    else if (metadata.isEmpty() && format == "svgz")
+        metadata = svgStereoLayout(gunzipHeader(header, 1024 * 1024));
+    result.unmarked = metadata.isEmpty() && format != "jps" && format != "mpo" && format != "pns" && !second;
     // The person's packing for this one file (Picture::setFileChoice()) corrects it, whatever the file declares.
     if (overMark && (options.inputLayout != Picture::Layout::None || options.anaglyph != Picture::AnaglyphColorPair::None)) {
         result.packing = options.inputLayout;
@@ -165,12 +176,6 @@ Decision decide(const QString &fileMetadata, const QByteArray &format, const QBy
         result.source = Picture::Source::User;
         return result;
     }
-    const bool drawing = format == "svg" || format == "svgz";
-    QString metadata = fileMetadata;
-    if (metadata.isEmpty() && format == "svg")
-        metadata = svgStereoLayout(header);
-    else if (metadata.isEmpty() && format == "svgz")
-        metadata = svgStereoLayout(gunzipHeader(header, 1024 * 1024));
     result.order = metadata.endsWith(QLatin1String("RightFirst")) || metadata == QLatin1String("anaglyphRedRight") ? Picture::EyeOrder::RightFirst
                                                                                                                    : Picture::EyeOrder::LeftFirst;
     const bool fallback = format == "jps" && (metadata.isEmpty() || (metadata == QLatin1String("sideBySideRightFirst") && !hasJpsDescriptor(header)));
@@ -244,9 +249,16 @@ constexpr int pairSampleWidth = 384;
 
 Picture unpackWithDepth(const QImage &image, Picture::Layout layout, Picture::EyeOrder order, const Picture::DepthOptions &depthOptions);
 
+// What the loader knows of the file besides its pixels (row 747): the size of the views the person keeps for it
+// (stereo_policy_file_views()), and the frame's own size where the picture was decoded smaller (a thumbnail).
+struct FileFacts {
+    int views = STEREO_POLICY_VIEWS_GUESSED;
+    QSize frame;
+};
+
 Picture fromImagesComparing(const QImage &image, const QImage &second, const QString &metadata, const QByteArray &format, const QByteArray &header,
     const Picture::Options &options, OutputMode output, const Picture::DepthOptions &depthOptions = {}, const QImage &depthPicture = {},
-    bool overMark = false);
+    bool overMark = false, const FileFacts &facts = {});
 
 // A HEIF stem group may keep a separate monoscopic primary at image zero.
 // The reader names the actual stereo view image numbers without changing that primary.
@@ -325,9 +337,13 @@ Picture::Options storedChoice(const QString &path, bool *found = nullptr)
     return choice;
 }
 
-// The caller's options with the file's stored choice: the caller's own fields win, the swaps add up.
-Picture::Options withFileChoice(const QString &path, const Picture::Options &caller, bool *overMark)
+// The caller's options with the file's stored choice: the caller's own fields win, the swaps add up. facts, when given,
+// gets the size of the views kept beside the choice.
+Picture::Options withFileChoice(const QString &path, const Picture::Options &caller, bool *overMark, FileFacts *facts = nullptr)
 {
+    if (facts) {
+        stereo_policy_file_views(QFile::encodeName(path).constData(), &facts->views);
+    }
     Picture::Options options = caller;
     const Picture::Options stored = storedChoice(path);
     options.swapEyes = (caller.swapEyes != stored.swapEyes) != Picture::userSwapEyes(path);
@@ -482,7 +498,8 @@ Picture Picture::load(const QString &path, const Options &fileOptions, const Dep
 {
     // the person's choice for this file, from the per-file store, with the caller's own
     bool overMark = false;
-    const Options options = withFileChoice(path, fileOptions, &overMark);
+    FileFacts facts;
+    const Options options = withFileChoice(path, fileOptions, &overMark, &facts);
     QFile file(path);
     if (!file.open(QIODevice::ReadOnly)) {
         return {};
@@ -532,7 +549,7 @@ Picture Picture::load(const QString &path, const Options &fileOptions, const Dep
     if (metadata == QLatin1String("depthSeparate") && depthPicture == DepthPicture::Original && imageCount >= 3 && reader.jumpToImage(2)) {
         original = reader.read();
     }
-    Picture result = fromImagesComparing(image, second, metadata, format, header, options, output, depthOptions, original, overMark);
+    Picture result = fromImagesComparing(image, second, metadata, format, header, options, output, depthOptions, original, overMark, facts);
     if (indexed && options.view == View::Stereo) {
         result.original = shown;
     }
@@ -548,7 +565,8 @@ Picture Picture::loadPair(
     const QString &path, const QSize &bound, const Options &fileOptions, const DepthOptions &depthOptions, DepthPicture depthPicture)
 {
     bool overMark = false;
-    const Options options = withFileChoice(path, fileOptions, &overMark);
+    FileFacts facts;
+    const Options options = withFileChoice(path, fileOptions, &overMark, &facts);
     QFile file(path);
     if (bound.isEmpty() || options.view == View::Mono || !file.open(QIODevice::ReadOnly)) {
         return {};
@@ -615,17 +633,25 @@ Picture Picture::loadPair(
     if (metadata == QLatin1String("depthSeparate") && depthPicture == DepthPicture::Original && imageCount >= 3 && reader.jumpToImage(2)) {
         original = read(reader.size());
     }
-    Picture result = fromImagesComparing(image, second, metadata, format, header, options, OutputMode::Unknown, depthOptions, original, overMark);
+    // the guess of a packing without a size goes by the frame as stored, not by the smaller decode
+    facts.frame = size;
+    Picture result = fromImagesComparing(image, second, metadata, format, header, options, OutputMode::Unknown, depthOptions, original, overMark, facts);
     if (indexed && options.view == View::Stereo) {
         result.original = shown;
     }
     if (!result.isStereo()) {
         return {};
     }
-    const QSize eye = result.left.size().scaled(QSize(bound.width() / 2, bound.height()), Qt::KeepAspectRatio);
-    if (result.left.width() > eye.width() || result.left.height() > eye.height() || result.right.size() != result.left.size()) {
+    // A thumbnail is a picture made smaller: each view is scaled once to the shape it is shown at (a half size view
+    // wider or taller than its samples, row 747), and is then shown as it is.
+    const QSize view = result.oneViewSize();
+    const QSize eye = view.scaled(QSize(bound.width() / 2, bound.height()), Qt::KeepAspectRatio);
+    if (view != result.left.size() || result.left.width() > eye.width() || result.left.height() > eye.height()
+        || result.right.size() != result.left.size()) {
         result.left = result.left.scaled(eye, Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
         result.right = result.right.scaled(eye, Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
+        setShownSize(result.left, eye);
+        setShownSize(result.right, eye);
     }
     return result;
 }
@@ -633,9 +659,15 @@ Picture Picture::loadPair(
 namespace
 {
 // fromImages(), with the depth options
-Picture fromImagesComparing(const QImage &image, const QImage &second, const QString &metadata, const QByteArray &format, const QByteArray &header,
-    const Picture::Options &options, OutputMode output, const Picture::DepthOptions &depthOptions, const QImage &depthPicture, bool overMark)
+Picture fromImagesComparing(const QImage &input, const QImage &second, const QString &metadata, const QByteArray &format, const QByteArray &header,
+    const Picture::Options &options, OutputMode output, const Picture::DepthOptions &depthOptions, const QImage &depthPicture, bool overMark,
+    const FileFacts &facts)
 {
+    // the size a view is shown at is the layer's own word (viewsize_p.h): a text of that name in a file says nothing
+    QImage image = input;
+    if (!image.text(oneViewSizeKey).isEmpty()) {
+        image.setText(oneViewSizeKey, QString());
+    }
     // JPEG XL has no field of its own: the JXLStereo property in its XMP boxes (jxlmark_p.h), read here from the bytes
     // at hand; load() and loadPair() read the whole file first.
     if (metadata.isEmpty() && format == "jxl" && !image.isNull()) {
@@ -645,7 +677,7 @@ Picture fromImagesComparing(const QImage &image, const QImage &second, const QSt
             qCDebug(qLcPicture).noquote() << "a JPEG XL picture is shown as authored:" << reason;
         }
         if (!word.isEmpty()) {
-            return fromImagesComparing(image, second, word, format, header, options, output, depthOptions, depthPicture, overMark);
+            return fromImagesComparing(image, second, word, format, header, options, output, depthOptions, depthPicture, overMark, facts);
         }
     }
     using Layout = Picture::Layout;
@@ -709,6 +741,23 @@ Picture fromImagesComparing(const QImage &image, const QImage &second, const QSt
     } else {
         result = unpackWithDepth(image, packing, order, depthOptions);
     }
+    // A packing the person gave a picture without a mark is a packing without a size (row 747): its views are half when
+    // the frame has a single picture's shape, the guess of a mark without a size (stereo_policy_video_views_by_shape(),
+    // 5:4 to 12:5), unless the person keeps the other size for the file. A half size view keeps its samples; it carries
+    // the size it is shown at, twice its width or height, for whoever shows it (Picture::oneViewSize(), cropEyes()).
+    if (decision.unmarked && source == Source::User && (packing == Layout::SideBySide || packing == Layout::TopAndBottom) && result.isStereo()) {
+        const QSize frame = facts.frame.isValid() ? facts.frame : image.size();
+        const bool half = facts.views == STEREO_POLICY_VIEWS_HALF
+            || (facts.views != STEREO_POLICY_VIEWS_FULL && stereo_policy_video_views_by_shape(frame.width(), frame.height(), int(packing)) == 0);
+        if (half) {
+            const QSize view = packing == Layout::SideBySide ? QSize(2 * result.left.width(), result.left.height())
+                                                             : QSize(result.left.width(), 2 * result.left.height());
+            setShownSize(result.left, view);
+            setShownSize(result.right, view);
+            qCDebug(qLcPicture).noquote() << "a packing chosen for a picture without a mark: half size views, each" << result.left.size()
+                                          << "shown at" << view << (facts.views == STEREO_POLICY_VIEWS_HALF ? "(the person's word)" : "(the guess)");
+        }
+    }
     result.original = image;
     result.source = source;
     result.anaglyph = anaglyph;
@@ -727,7 +776,7 @@ Picture fromImagesComparing(const QImage &image, const QImage &second, const QSt
 namespace
 {
 Picture readerPicture(QImageReader &reader, const QImage &primary, const QString &metadata, const QByteArray &format, const QByteArray &header,
-    const Picture::Options &options, OutputMode output, bool overMark);
+    const Picture::Options &options, OutputMode output, bool overMark, const FileFacts &facts = {});
 }
 
 Picture Picture::fromReader(QImageReader &reader, const QImage &primary, const QString &metadata, const QByteArray &format, const QByteArray &header,
@@ -740,23 +789,25 @@ Picture Picture::fromReader(const QString &path, QImageReader &reader, const QIm
     const QByteArray &header, const Options &fileOptions, OutputMode output)
 {
     bool overMark = false;
-    const Options options = withFileChoice(path, fileOptions, &overMark);
-    return readerPicture(reader, primary, metadata, format, header, options, output, overMark);
+    FileFacts facts;
+    const Options options = withFileChoice(path, fileOptions, &overMark, &facts);
+    return readerPicture(reader, primary, metadata, format, header, options, output, overMark, facts);
 }
 
 Picture Picture::fromImages(const QString &path, const QImage &image, const QImage &second, const QString &metadata, const QByteArray &format,
     const QByteArray &header, const Options &fileOptions, OutputMode output)
 {
     bool overMark = false;
-    const Options options = withFileChoice(path, fileOptions, &overMark);
-    return fromImagesComparing(image, second, metadata, format, header, options, output, {}, {}, overMark);
+    FileFacts facts;
+    const Options options = withFileChoice(path, fileOptions, &overMark, &facts);
+    return fromImagesComparing(image, second, metadata, format, header, options, output, {}, {}, overMark, facts);
 }
 
 namespace
 {
 using View = Picture::View;
 Picture readerPicture(QImageReader &reader, const QImage &primary, const QString &metadata, const QByteArray &format, const QByteArray &header,
-    const Picture::Options &options, OutputMode output, bool overMark)
+    const Picture::Options &options, OutputMode output, bool overMark, const FileFacts &facts)
 {
     QImage first = primary;
     QImage second;
@@ -776,7 +827,7 @@ Picture readerPicture(QImageReader &reader, const QImage &primary, const QString
     } else if (hasSecondImage(reader.imageCount(), format, metadata) && reader.jumpToImage(1)) {
         second = reader.read();
     }
-    Picture result = fromImagesComparing(first, second, metadata, format, header, options, output, {}, {}, overMark);
+    Picture result = fromImagesComparing(first, second, metadata, format, header, options, output, {}, {}, overMark, facts);
     if (indexed && options.view == View::Stereo) {
         result.original = primary;
     }
@@ -1068,6 +1119,80 @@ Picture Picture::fromDepth(const QImage &picture, const QImage &depth, const QSt
 }
 
 bool Picture::isStereo() const { return layout != Layout::None && !left.isNull() && !right.isNull(); }
+
+QSize Picture::oneViewSize() const { return shownSize(isStereo() ? left : original); }
+
+Picture::ViewSize viewSizeFor(const QString &path, const Picture::Options &options)
+{
+    using Layout = Picture::Layout;
+    if (options.view == Picture::View::Mono || options.anaglyph != Picture::AnaglyphColorPair::None
+        || (options.inputLayout != Layout::SideBySide && options.inputLayout != Layout::TopAndBottom)) {
+        return Picture::ViewSize::Unknown;
+    }
+    QFile file(path);
+    if (!file.open(QIODevice::ReadOnly)) {
+        return Picture::ViewSize::Unknown;
+    }
+    // the file as load() reads it: its reader, its mark, its format and its frame
+    const QByteArray header = file.peek(1024 * 1024);
+    const QByteArray extension = QFileInfo(path).suffix().toLatin1().toLower();
+    QImageReader reader(&file,
+        extension == "mpo"             ? extension
+            : hasJpsDescriptor(header) ? QByteArray("jps")
+            : extension == "jps"       ? extension
+                                       : QByteArray());
+    QString metadata = reader.text(QStringLiteral("Stereo3DLayout"));
+    const QByteArray detectedFormat = reader.format();
+    const QByteArray format = extension == "jps" || extension == "mpo" || extension == "pns" ? extension : detectedFormat;
+    if (detectedFormat == "jxl") {
+        reader.setAutoTransform(true);
+    }
+    const int imageCount = reader.imageCount();
+    QSize size = detectedFormat == "jxl" ? presentedSize(reader) : reader.size();
+    if (metadata.isEmpty()) {
+        // a reader that gives the mark only with the picture (PNG's sTER through Qt's reader)
+        const QImage image = reader.read();
+        if (image.isNull()) {
+            return Picture::ViewSize::Unknown;
+        }
+        metadata = image.text(QStringLiteral("Stereo3DLayout"));
+        size = image.size();
+        if (metadata.isEmpty() && detectedFormat == "jxl") {
+            metadata = jxlFileLayout(path, image.size());
+        }
+    }
+    const Decision decision = decide(metadata, format, header, hasSecondImage(imageCount, format, metadata), options, true);
+    if (!decision.unmarked || !size.isValid()) {
+        return Picture::ViewSize::Unknown;
+    }
+    int views = STEREO_POLICY_VIEWS_GUESSED;
+    stereo_policy_file_views(QFile::encodeName(path).constData(), &views);
+    if (views == STEREO_POLICY_VIEWS_HALF || views == STEREO_POLICY_VIEWS_FULL) {
+        return views == STEREO_POLICY_VIEWS_FULL ? Picture::ViewSize::Full : Picture::ViewSize::Half;
+    }
+    return stereo_policy_video_views_by_shape(size.width(), size.height(), int(options.inputLayout)) == 1 ? Picture::ViewSize::Full
+                                                                                                         : Picture::ViewSize::Half;
+}
+
+Picture::ViewSize Picture::fileViewSize(const QString &path) { return viewSizeFor(path, fileChoice(path)); }
+
+bool Picture::setFileViewSize(const QString &path, ViewSize size, QString *error)
+{
+    const QByteArray name = QFile::encodeName(path);
+    const int views = size == ViewSize::Half ? STEREO_POLICY_VIEWS_HALF : size == ViewSize::Full ? STEREO_POLICY_VIEWS_FULL : STEREO_POLICY_VIEWS_GUESSED;
+    if (stereo_policy_set_file_views(name.constData(), views) != 0) {
+        const int code = errno;
+        if (error) {
+            char entry[4096] = "";
+            stereo_policy_file_choice_entry(name.constData(), entry, sizeof(entry));
+            *error = QCoreApplication::translate("Stereo::Picture", "The choice for this file cannot be kept in %1: %2.")
+                         .arg(QFile::decodeName(entry), QString::fromLocal8Bit(strerror(code)));
+        }
+        return false;
+    }
+    dropThumbnails(path);
+    return true;
+}
 
 QImage Picture::sideBySide() const
 {

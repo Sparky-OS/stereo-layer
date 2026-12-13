@@ -1,3 +1,37 @@
+stereo-layer (1.25.0-1) unstable; urgency=medium
+
+  * A picture without a mark that the person gives "Side by side" or "Top and
+    bottom" in "3D Input Format" (a 3D television's or a game's capture,
+    1920x1080 with each eye squeezed to 960x1080) is shown with each view at
+    its right shape (row 747). Such a packing has no size, as a mark without
+    one has (MP4's st3d), so the views are half size when the frame has a
+    single picture's shape, 5:4 to 12:5, the layer's guess for a mark without
+    a size (stereo_policy_video_views_by_shape()), and full size otherwise.
+    Before, every such view was shown at the shape of its samples: two narrow
+    eyes, or two flat ones for a half-height pair.
+  * No view is resampled for it: each is handed over as it is, and the size
+    it is shown at (Picture::oneViewSize()) is the stereo surface's viewport
+    destination, so the compositor makes the one resize. The same size is
+    taken by the flat drawing of one view, the QML StereoPicture's
+    pictureSize and a thumbnail's views.
+  * The menu's "Half size views" and "Full size views" correct a wrong guess
+    for the file (two square photos side by side are 2:1 and are guessed
+    half), the words of the players' input list; the size is kept beside the
+    file's choice in the shared per-file store (stereo_policy_file_views(),
+    stereo_policy_set_file_views(); Picture::fileViewSize(),
+    Picture::setFileViewSize()), follows a renamed or moved file and goes
+    with the choice. Both menu faces (widgets and QML) show it, for pictures
+    only.
+  * A marked file, a picture that is a pair by its shape alone and a video
+    are shown as before.
+  * "Save the correction into the file" refuses half size views with the
+    reason, the file and the choice untouched: PNG's sTER holds only the eye
+    order, and the JPS descriptor written into a JPEG that had none sets no
+    half size flag, so the saved file would show each view squeezed.
+  * The four new sentences are in the ten languages.
+
+ -- Daniel Ramos (Capitain Jack) <Capitain_Jack@yahoo.com>  Sat, 12 Dec 2026 23:59:00 +0000
+
 stereo-layer (1.24.1-1) unstable; urgency=medium
 
   * Picture::saveCorrection() and saveFileChoice() save a correction into a

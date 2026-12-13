@@ -180,6 +180,29 @@ public:
     // person chose it, with a plain reason for a file that has no stored choice or a format the save cannot write.
     static SaveResult saveFileChoice(const QString &path);
 
+    // The size of the views of a picture that carries no mark and whose packing the person chose, side by side or top and
+    // bottom (row 747). Nothing in such a file says whether each view was squeezed to fit one picture's frame (half size
+    // views: a 3D television's or a game's capture, 1920x1080 holding two 960x1080 views, each shown as large as the
+    // frame) or is a whole picture of its own (full size views: two square photos side by side, each shown as it is). So
+    // the views are shown by the guess the layer makes for a mark without a size (stereo_policy_video_views_by_shape():
+    // half when the frame has a single picture's shape, from 5:4 to 12:5), and the person corrects a wrong guess for the
+    // file with setFileViewSize(), kept beside the file's choice in the shared store. A marked file, a picture that is a
+    // pair by its shape alone and a video are shown as before. No view is resampled for it: the eyes are handed over as
+    // they are, and oneViewSize() is the shape one view is shown at, which the compositor gives it once.
+    enum class ViewSize { Unknown, Half, Full };
+    // Half or Full, the size the file's views are shown at now (the person's word, else the guess); Unknown when the
+    // question does not arise for the file (it has a mark, its chosen packing is not side by side or top and bottom, it
+    // is shown flat, or it cannot be read as a picture).
+    static ViewSize fileViewSize(const QString &path);
+    // Keeps Half or Full for the file, beside its choice; Unknown forgets it, so the guess decides again. False with the
+    // reason in error when the store cannot be written: the size is then not kept.
+    static bool setFileViewSize(const QString &path, ViewSize size, QString *error = nullptr);
+    // The size one view is shown at, in the picture's pixels: for a pair with half size views twice its samples' width
+    // (side by side) or height (top and bottom), else the view's own size. It is the left view's, or the one picture's
+    // when this is not a pair (Options::View::LeftOnly and RightOnly keep it). A program that lays out or zooms a pair
+    // itself takes this size, never the view's samples' (Picture::left.size()).
+    QSize oneViewSize() const;
+
     bool isStereo() const;
     // Both views side by side, left first, each at its own size, marked "sideBySideLeftFirst" in the image's
     // Stereo3DLayout text; a null image when this is not a pair.

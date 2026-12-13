@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // SPDX-FileCopyrightText: 2026 Daniel Campos Ramos <Capitain_Jack@yahoo.com>
 #include "render.h"
+#include "viewsize_p.h"
 #include <QPainter>
 #include <algorithm>
 #include <cmath>
@@ -113,7 +114,7 @@ QImage renderEyes(const Picture &picture, const QSize &eyePixels, qreal zoom, co
     image.fill(Qt::black);
     QPainter painter(&image);
     painter.setRenderHint(QPainter::SmoothPixmapTransform);
-    const QRectF rect = destination(picture.left.size(), eyePixels, zoom, pan);
+    const QRectF rect = destination(picture.oneViewSize(), eyePixels, zoom, pan);
     painter.setClipRect(QRect(QPoint(), eyePixels));
     painter.drawImage(rect, (zoom == 1 ? picture.left.scaled(rect.size().toSize(), Qt::IgnoreAspectRatio, Qt::SmoothTransformation) : picture.left));
     painter.setClipRect(QRect(QPoint(eyePixels.width(), 0), eyePixels));
@@ -130,8 +131,8 @@ EyeCrop cropEyes(const Picture &picture, const QSize &eyePixels, qreal zoom, con
         return {};
     QImage left, right;
     storedEyes(picture, &left, &right);
-    // where a view shows, with the shape of a view
-    const QRectF dest = destination(picture.left.size(), eyePixels, zoom, pan);
+    // where a view shows, with the shape of a view (a half size view's, twice its samples' width or height: row 747)
+    const QRectF dest = destination(picture.oneViewSize(), eyePixels, zoom, pan);
     const QRectF visible = dest.intersected(QRectF(QPointF(), QSizeF(eyePixels)));
     if (visible.isEmpty() || dest.isEmpty())
         return {};
@@ -176,7 +177,7 @@ QImage renderMono(const QImage &source, const QSize &pixels, qreal zoom, const Q
     image.fill(Qt::black);
     QPainter painter(&image);
     painter.setRenderHint(QPainter::SmoothPixmapTransform);
-    const QRectF rect = destination(source.size(), pixels, zoom, pan);
+    const QRectF rect = destination(shownSize(source), pixels, zoom, pan);
     painter.drawImage(rect, (zoom == 1 ? source.scaled(rect.size().toSize(), Qt::IgnoreAspectRatio, Qt::SmoothTransformation) : source));
     return image;
 }

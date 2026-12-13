@@ -470,3 +470,19 @@ msgstr "La marca estéreo de PNG (sTER) hace empezar la imagen derecha en una co
 msgctxt "Stereo::PictureSave|"
 msgid "PNG has no mark that says a picture is not 3D (PNG Extensions 1.4.0, section 3.6, marks only stereo pairs), and without a mark this picture is shown as a pair by its shape."
 msgstr "PNG no tiene ninguna marca que diga que una imagen no es 3D (PNG Extensions 1.4.0, sección 3.6, solo marca pares estéreo), y sin marca esta imagen se muestra como un par por su forma."
+
+msgctxt "Stereo::FileChoiceMenu|"
+msgid "Half size views"
+msgstr "Vistas de tamaño medio"
+
+msgctxt "Stereo::FileChoiceMenu|"
+msgid "Full size views"
+msgstr "Vistas de tamaño completo"
+
+msgctxt "Stereo::FileChoiceMenu|"
+msgid "Half size views were squeezed into one picture's frame, as a 3D television or a game saves them, and each is shown at the frame's shape; full size views are whole pictures, each shown at its own shape. The size is guessed from the picture's shape; the choice is kept with the program's own state: the file is not changed."
+msgstr "Las vistas de tamaño medio se comprimieron en el marco de una sola imagen, como las guarda un televisor 3D o un juego, y cada una se muestra con la forma del marco; las vistas de tamaño completo son imágenes enteras, cada una mostrada con su propia forma. El tamaño se deduce de la forma de la imagen; la elección se guarda en el estado propio del programa: el archivo no se modifica."
+
+msgctxt "Stereo::PictureSave|"
+msgid "This picture's views are half size, and the 3D mark this save writes cannot say so: saved into the file, each view would be shown squeezed. The correction stays kept for this file."
+msgstr "Las vistas de esta imagen son de tamaño medio, y la marca 3D que escribe este guardado no puede indicarlo: guardada en el archivo, cada vista se mostraría comprimida. La corrección sigue guardada para este archivo."

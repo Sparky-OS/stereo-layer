@@ -104,6 +104,18 @@ QString FileChoiceList::saveToolTip()
     return QCoreApplication::translate("Stereo::FileChoiceMenu", "Write this correction into the file itself, so every program and device reads it");
 }
 
+QString FileChoiceList::halfViewsText() { return QCoreApplication::translate("Stereo::FileChoiceMenu", "Half size views"); }
+
+QString FileChoiceList::fullViewsText() { return QCoreApplication::translate("Stereo::FileChoiceMenu", "Full size views"); }
+
+QString FileChoiceList::viewSizeToolTip()
+{
+    return QCoreApplication::translate("Stereo::FileChoiceMenu",
+        "Half size views were squeezed into one picture's frame, as a 3D television or a game saves them, and each is shown at "
+        "the frame's shape; full size views are whole pictures, each shown at its own shape. The size is guessed from the "
+        "picture's shape; the choice is kept with the program's own state: the file is not changed.");
+}
+
 QStringList FileChoiceList::files() const { return m_files; }
 
 void FileChoiceList::setFiles(const QStringList &paths)
@@ -152,6 +164,8 @@ void FileChoiceList::refresh()
     m_saveEnabled = std::any_of(m_files.cbegin(), m_files.cend(), [](const QString &file) {
         return Picture::hasFileChoice(file);
     });
+    // the size of the views is a picture's question: a video's views are sized by its stream (row 747 changes no video)
+    m_viewSize = any && !m_video ? Picture::fileViewSize(m_files.first()) : Picture::ViewSize::Unknown;
     Q_EMIT stateChanged();
 }
 
@@ -186,6 +200,10 @@ bool FileChoiceList::swapEyes() const { return !m_files.isEmpty() && m_first.swa
 bool FileChoiceList::isSwapEnabled() const { return m_swapEnabled; }
 
 bool FileChoiceList::isSaveEnabled() const { return m_saveEnabled; }
+
+bool FileChoiceList::isViewSizeOffered() const { return m_viewSize != Picture::ViewSize::Unknown; }
+
+bool FileChoiceList::halfViews() const { return m_viewSize == Picture::ViewSize::Half; }
 
 void FileChoiceList::choose(int index)
 {
@@ -225,6 +243,31 @@ void FileChoiceList::setSwapEyes(bool swap)
         QString error;
         if (Picture::setFileChoice(file, choice, &error)) {
             done.append(file);
+        } else {
+            Q_EMIT failed(QFileInfo(file).fileName() + QLatin1String(": ") + error);
+        }
+    }
+    refresh();
+    if (!done.isEmpty()) {
+        Q_EMIT changed(done);
+    }
+}
+
+void FileChoiceList::setHalfViews(bool half)
+{
+    const Picture::ViewSize size = half ? Picture::ViewSize::Half : Picture::ViewSize::Full;
+    QStringList done;
+    for (const QString &file : std::as_const(m_files)) {
+        const Picture::ViewSize now = m_video ? Picture::ViewSize::Unknown : Picture::fileViewSize(file);
+        // a file whose views have no size to choose keeps nothing; the size it already shows is kept as the person's word
+        if (now == Picture::ViewSize::Unknown) {
+            continue;
+        }
+        QString error;
+        if (Picture::setFileViewSize(file, size, &error)) {
+            if (now != size) {
+                done.append(file);
+            }
         } else {
             Q_EMIT failed(QFileInfo(file).fileName() + QLatin1String(": ") + error);
         }

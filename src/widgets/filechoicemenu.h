@@ -11,7 +11,8 @@ namespace Stereo
 {
 // The person's corrections of the input of one media file, as a menu any program shows for a file it shows in 3D,
 // declared or not (a declaration can be wrong): the input packing chosen by hand, every packing a still can hold in
-// either order, "Not 3D", and "Swap left and right eyes". The choice is kept per file in the shared store
+// either order, "Not 3D", "Half size views" and "Full size views" for a picture without a mark given side by side or top
+// and bottom (Picture::fileViewSize(), row 747), and "Swap left and right eyes". The choice is kept per file in the shared store
 // (Picture::setFileChoice()), never in the file, and applies at once to every program built on the layer. "Save the
 // correction into the file" writes the file only because the person chose it, through the shared save
 // (Picture::saveFileChoice()); the per-file choice is then unmarked again. It holds no output format: the screen's

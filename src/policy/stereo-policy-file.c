@@ -33,6 +33,7 @@
 struct record {
     char *path;
     struct stereo_policy_file_choice choice;
+    int views; /* STEREO_POLICY_VIEWS_HALF or _FULL kept beside the choice, STEREO_POLICY_VIEWS_GUESSED when none */
     int identified; /* device and inode are the file's when the record was written */
     unsigned long long device, inode;
 };
@@ -217,6 +218,7 @@ static struct record *add_record(struct records *records, const char *path)
     records->list = grown;
     struct record *record = &grown[records->count];
     memset(record, 0, sizeof(*record));
+    record->views = STEREO_POLICY_VIEWS_GUESSED;
     record->path = strdup(path);
     if (!record->path)
         return NULL;
@@ -279,7 +281,7 @@ static int read_records(const char *entry, struct records *records)
         }
         if (sscanf(line, "layout=%d", &record->choice.layout) == 1 || sscanf(line, "order=%d", &record->choice.order) == 1
             || sscanf(line, "anaglyph=%d", &record->choice.anaglyph) == 1 || sscanf(line, "view=%d", &record->choice.view) == 1
-            || sscanf(line, "swap-eyes=%d", &record->choice.swap_eyes) == 1)
+            || sscanf(line, "swap-eyes=%d", &record->choice.swap_eyes) == 1 || sscanf(line, "views=%d", &record->views) == 1)
             continue;
     }
     if (!failed && ferror(file))
@@ -317,6 +319,8 @@ static int write_records(const char *entry, const struct records *records)
         if (fprintf(file, "path=%s\nlayout=%d\norder=%d\nanaglyph=%d\nview=%d\nswap-eyes=%d\n", record->path, record->choice.layout,
                 record->choice.order, record->choice.anaglyph, record->choice.view, record->choice.swap_eyes)
                 < 0
+            || ((record->views == STEREO_POLICY_VIEWS_HALF || record->views == STEREO_POLICY_VIEWS_FULL)
+                && fprintf(file, "views=%d\n", record->views) < 0)
             || (record->identified && fprintf(file, "device=%llu\ninode=%llu\n", record->device, record->inode) < 0))
             error = errno ? errno : EIO;
     }
@@ -554,6 +558,76 @@ int stereo_policy_set_file_choice(const char *path, const struct stereo_policy_f
     return result;
 }
 
+int stereo_policy_file_views(const char *path, int *views)
+{
+    char key[PATH_MAX], entry[PATH_MAX];
+    struct records records;
+    if (views)
+        *views = STEREO_POLICY_VIEWS_GUESSED;
+    if (key_path(path, key, sizeof(key)) < 0 || entry_path(key, entry, sizeof(entry)) < 0)
+        return -1;
+    if (read_records(entry, &records) < 0)
+        return -1;
+    /* a value outside the two sizes says nothing, as an entry of another version does */
+    const struct record *record = find_record(&records, key);
+    const int found = record && (record->views == STEREO_POLICY_VIEWS_HALF || record->views == STEREO_POLICY_VIEWS_FULL);
+    if (found && views)
+        *views = record->views;
+    free_records(&records);
+    return found;
+}
+
+int stereo_policy_set_file_views(const char *path, int views)
+{
+    char key[PATH_MAX], entry[PATH_MAX];
+    struct records records;
+    if (views != STEREO_POLICY_VIEWS_GUESSED && views != STEREO_POLICY_VIEWS_HALF && views != STEREO_POLICY_VIEWS_FULL) {
+        errno = EINVAL;
+        return -1;
+    }
+    if (key_path(path, key, sizeof(key)) < 0 || entry_path(key, entry, sizeof(entry)) < 0)
+        return -1;
+    const int forget = views == STEREO_POLICY_VIEWS_GUESSED;
+    const int lock = lock_store(!forget);
+    if (lock == -2)
+        return 0;
+    if (lock < 0)
+        return -1;
+    if (read_records(entry, &records) < 0) {
+        unlock_store(lock);
+        return -1;
+    }
+    struct record *record = find_record(&records, key);
+    int result = 0;
+    if (forget) {
+        if (record && record->views != STEREO_POLICY_VIEWS_GUESSED) {
+            record->views = STEREO_POLICY_VIEWS_GUESSED;
+            /* a record that kept nothing else goes */
+            if (is_default(&record->choice))
+                drop_record(&records, record);
+            result = write_records(entry, &records);
+        }
+    } else {
+        if (!record)
+            record = add_record(&records, key);
+        if (!record) {
+            errno = ENOMEM;
+            result = -1;
+        } else {
+            record->views = views;
+            identify(record);
+            result = write_records(entry, &records);
+        }
+    }
+    const int error = errno;
+    free_records(&records);
+    if (result == 0 && !forget)
+        prune_locked(STEREO_POLICY_FILE_PRUNE_STEP);
+    unlock_store(lock);
+    errno = error;
+    return result;
+}
+
 int stereo_policy_prune_file_choices(int limit)
 {
     const int lock = lock_store(0);
@@ -579,6 +653,7 @@ static int place_record(const struct record *moved)
     int result = -1;
     if (record) {
         record->choice = moved->choice;
+        record->views = moved->views;
         identify(record);
         result = write_records(entry, &records);
     } else {
@@ -623,6 +698,7 @@ int stereo_policy_move_file_choice(const char *from, const char *to, void (*carr
             struct record *record = find_record(&records, key_from);
             if (record) {
                 carried.choice = record->choice;
+                carried.views = record->views;
                 carried.path = key_to;
                 drop_record(&records, record);
                 if (place_record(&carried) < 0 || write_records(entry, &records) < 0) {
@@ -675,9 +751,10 @@ int stereo_policy_move_file_choice(const char *from, const char *to, void (*carr
                         continue;
                     if (pass == 0) {
                         struct record *copy = add_record(&carried, renamed);
-                        if (copy)
+                        if (copy) {
                             copy->choice = record->choice;
-                        else
+                            copy->views = record->views;
+                        } else
                             error = ENOMEM;
                     } else {
                         drop_record(&records, &records.list[r]);

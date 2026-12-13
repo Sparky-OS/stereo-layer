@@ -19,6 +19,7 @@
 #include <QDataStream>
 #include <QDir>
 #include <QFile>
+#include <QFileInfo>
 #include <QImageReader>
 #include <QImageWriter>
 #include <QtEndian>
@@ -34,6 +35,8 @@ class PictureTest : public QObject
 private Q_SLOTS:
     void marksAndChoices();
     void viewsInTurn();
+    void halfViews();
+    void halfViewsSaved();
     void mpoFallback();
     void padding();
     void sterPadding_data();
@@ -1045,6 +1048,229 @@ void PictureTest::swapOverMark()
     QCOMPARE(flat.original, image);
 }
 
+// A frame holding two views: the first (left) red, the second blue, side by side or one above the other, each sample's
+// green its own column and row, so a view copied as it is can be told from one resampled.
+static QImage twoViews(const QSize &frame, bool topBottom)
+{
+    QImage image(frame, QImage::Format_RGB32);
+    for (int y = 0; y < frame.height(); ++y) {
+        for (int x = 0; x < frame.width(); ++x) {
+            const bool second = topBottom ? y >= frame.height() / 2 : x >= frame.width() / 2;
+            image.setPixel(x, y, qRgb(second ? 20 : 220, (x * 7 + y * 3) % 256, second ? 220 : 20));
+        }
+    }
+    return image;
+}
+
+void PictureTest::halfViews()
+{
+    // Row 747: a packing the person gives a picture without a mark is a packing without a size. Its views are half when
+    // the frame has a single picture's shape (stereo_policy_video_views_by_shape(), 5:4 to 12:5), and the person's word
+    // for the file decides over the guess. A half size view keeps its samples; only the size it is shown at changes.
+    QTemporaryDir dir(QDir::currentPath() + QStringLiteral("/halfviews-XXXXXX"));
+    QVERIFY(dir.isValid());
+    qputenv("XDG_STATE_HOME", QFile::encodeName(dir.filePath(QStringLiteral("state"))));
+    qputenv("XDG_CACHE_HOME", QFile::encodeName(dir.filePath(QStringLiteral("cache"))));
+    const auto restore = qScopeGuard([] {
+        qunsetenv("XDG_STATE_HOME");
+        qunsetenv("XDG_CACHE_HOME");
+    });
+    const auto write = [&dir](const QString &name, const QImage &image) {
+        const QString path = dir.filePath(name);
+        return image.save(path, "PNG") ? path : QString();
+    };
+    Picture::Options sideBySide, topBottom;
+    sideBySide.inputLayout = Picture::Layout::SideBySide;
+    topBottom.inputLayout = Picture::Layout::TopAndBottom;
+
+    // a 3D television's capture: 64x36 holding two 32x36 views, each shown 64x36
+    const QImage halfFrame = twoViews(QSize(64, 36), false);
+    const QString half = write(QStringLiteral("half.png"), halfFrame);
+    QVERIFY(!half.isEmpty());
+    // without a choice it is one picture (16:9 is no pair by its shape), and has no size to choose
+    QVERIFY(!Picture::load(half, {}, OutputMode::Stereo).isStereo());
+    QCOMPARE(Picture::fileViewSize(half), Picture::ViewSize::Unknown);
+    QVERIFY(Picture::setFileChoice(half, sideBySide));
+    QCOMPARE(Picture::fileViewSize(half), Picture::ViewSize::Half);
+    Picture shown = Picture::load(half, {}, OutputMode::Stereo);
+    QVERIFY(shown.isStereo());
+    QCOMPARE(shown.left.size(), QSize(32, 36));
+    QCOMPARE(shown.oneViewSize(), QSize(64, 36));
+    // the samples are the file's, as they are
+    QCOMPARE(shown.left.convertToFormat(QImage::Format_RGB32), halfFrame.copy(0, 0, 32, 36));
+    QCOMPARE(shown.right.convertToFormat(QImage::Format_RGB32), halfFrame.copy(32, 0, 32, 36));
+    // what a stereo surface is handed: the two views as they are, shown in an area of the frame's shape
+    EyeCrop crop = cropEyes(shown, QSize(640, 360));
+    QCOMPARE(crop.packed.size(), QSize(64, 36));
+    QCOMPARE(crop.packed.convertToFormat(QImage::Format_RGB32), halfFrame);
+    QCOMPARE(crop.shown, QRectF(0, 0, 640, 360));
+    // the same in a taller area: the shape kept, letterboxed
+    crop = cropEyes(shown, QSize(640, 640));
+    QCOMPARE(crop.shown, QRectF(0, 140, 640, 360));
+    // one view drawn flat is drawn at that shape: red to the area's right edge
+    const QImage flat = renderMono(shown.left, QSize(640, 360));
+    QCOMPARE(flat.pixelColor(630, 180).red(), 220);
+    // the left view alone (a viewer's "Left eye only") keeps the size it is shown at
+    Picture::Options leftOnly;
+    leftOnly.view = Picture::View::LeftOnly;
+    const Picture one = Picture::load(half, leftOnly, OutputMode::Stereo);
+    QVERIFY(!one.isStereo());
+    QCOMPARE(one.original.size(), QSize(32, 36));
+    QCOMPARE(one.oneViewSize(), QSize(64, 36));
+    // a thumbnail is made at the shown shape
+    const Picture thumb = Picture::loadPair(half, QSize(128, 128), {});
+    QVERIFY(thumb.isStereo());
+    QCOMPARE(thumb.left.size(), QSize(64, 36));
+    QCOMPARE(thumb.oneViewSize(), thumb.left.size());
+    // the viewer's path, a document decoded in memory with the file's path
+    {
+        QFile file(half);
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        const QByteArray bytes = file.readAll();
+        QBuffer buffer;
+        buffer.setData(bytes);
+        buffer.open(QIODevice::ReadOnly);
+        QImageReader reader(&buffer);
+        const QImage primary = reader.read();
+        const Picture viewer = Picture::fromReader(half, reader, primary, QString(), QByteArray("png"), bytes, {}, OutputMode::Stereo);
+        QCOMPARE(viewer.oneViewSize(), QSize(64, 36));
+    }
+
+    // two square photos side by side, 72x36: the guess says half (a 2:1 frame has a single picture's shape), which is
+    // wrong for them, and the person's word for the file puts it right
+    const QString square = write(QStringLiteral("square.png"), twoViews(QSize(72, 36), false));
+    // without a choice it is a pair by its shape, its views as they are, as before
+    shown = Picture::load(square, {}, OutputMode::Stereo);
+    QVERIFY(shown.isStereo());
+    QCOMPARE(shown.source, Picture::Source::Shape);
+    QCOMPARE(shown.oneViewSize(), QSize(36, 36));
+    QCOMPARE(Picture::fileViewSize(square), Picture::ViewSize::Unknown);
+    QVERIFY(Picture::setFileChoice(square, sideBySide));
+    QCOMPARE(Picture::fileViewSize(square), Picture::ViewSize::Half);
+    QCOMPARE(Picture::load(square, {}, OutputMode::Stereo).oneViewSize(), QSize(72, 36));
+    QVERIFY(Picture::setFileViewSize(square, Picture::ViewSize::Full));
+    QCOMPARE(Picture::fileViewSize(square), Picture::ViewSize::Full);
+    shown = Picture::load(square, {}, OutputMode::Stereo);
+    QCOMPARE(shown.left.size(), QSize(36, 36));
+    QCOMPARE(shown.oneViewSize(), QSize(36, 36));
+    // the word stays when the eye order is changed, and the guess is back when it is forgotten
+    Picture::Options rightFirst = sideBySide;
+    rightFirst.inputOrder = Picture::EyeOrder::RightFirst;
+    QVERIFY(Picture::setFileChoice(square, rightFirst));
+    QCOMPARE(Picture::fileViewSize(square), Picture::ViewSize::Full);
+    QVERIFY(Picture::setFileViewSize(square, Picture::ViewSize::Unknown));
+    QCOMPARE(Picture::fileViewSize(square), Picture::ViewSize::Half);
+    // the word follows the file when a program renames it
+    QVERIFY(Picture::setFileViewSize(square, Picture::ViewSize::Full));
+    const QString renamed = dir.filePath(QStringLiteral("renamed.png"));
+    QVERIFY(QFile::rename(square, renamed));
+    QCOMPARE(Picture::moveFileChoice(square, renamed), QStringList{QFileInfo(renamed).canonicalFilePath()});
+    QCOMPARE(Picture::fileViewSize(renamed), Picture::ViewSize::Full);
+    QCOMPARE(Picture::load(renamed, {}, OutputMode::Stereo).oneViewSize(), QSize(36, 36));
+
+    // half top and bottom: 64x36 holding two 64x18 views, each shown 64x36
+    const QImage tbFrame = twoViews(QSize(64, 36), true);
+    const QString tb = write(QStringLiteral("tb.png"), tbFrame);
+    QVERIFY(Picture::setFileChoice(tb, topBottom));
+    QCOMPARE(Picture::fileViewSize(tb), Picture::ViewSize::Half);
+    shown = Picture::load(tb, {}, OutputMode::Stereo);
+    QCOMPARE(shown.left.size(), QSize(64, 18));
+    QCOMPARE(shown.oneViewSize(), QSize(64, 36));
+    crop = cropEyes(shown, QSize(640, 360));
+    QCOMPARE(crop.packed.size(), QSize(128, 18));
+    QCOMPARE(crop.packed.copy(0, 0, 64, 18).convertToFormat(QImage::Format_RGB32), tbFrame.copy(0, 0, 64, 18));
+    QCOMPARE(crop.packed.copy(64, 0, 64, 18).convertToFormat(QImage::Format_RGB32), tbFrame.copy(0, 18, 64, 18));
+    QCOMPARE(crop.shown, QRectF(0, 0, 640, 360));
+    // two full views above each other, 64x72, are full by the guess
+    const QString tall = write(QStringLiteral("tall.png"), twoViews(QSize(64, 72), true));
+    QVERIFY(Picture::setFileChoice(tall, topBottom));
+    QCOMPARE(Picture::fileViewSize(tall), Picture::ViewSize::Full);
+    QCOMPARE(Picture::load(tall, {}, OutputMode::Stereo).oneViewSize(), QSize(64, 36));
+
+    // a marked file is shown as it declares, its views as they are, whatever the person chose: sTER, the .pns name
+    QByteArray png;
+    {
+        QBuffer buffer(&png);
+        QVERIFY(buffer.open(QIODevice::WriteOnly));
+        QVERIFY(halfFrame.save(&buffer, "PNG"));
+    }
+    png.insert(33, pngChunk("sTER", QByteArray(1, 1)));
+    const QString marked = dir.filePath(QStringLiteral("marked.png"));
+    {
+        QFile file(marked);
+        QVERIFY(file.open(QIODevice::WriteOnly) && file.write(png) == png.size());
+    }
+    shown = Picture::load(marked, {}, OutputMode::Stereo);
+    QVERIFY(shown.isStereo());
+    QCOMPARE(shown.source, Picture::Source::FileMark);
+    QCOMPARE(shown.oneViewSize(), QSize(32, 36));
+    QVERIFY(Picture::setFileChoice(marked, sideBySide));
+    QCOMPARE(Picture::fileViewSize(marked), Picture::ViewSize::Unknown);
+    QCOMPARE(Picture::load(marked, {}, OutputMode::Stereo).oneViewSize(), QSize(32, 36));
+    const QString named = write(QStringLiteral("named.pns"), halfFrame);
+    QVERIFY(Picture::setFileChoice(named, sideBySide));
+    QCOMPARE(Picture::fileViewSize(named), Picture::ViewSize::Unknown);
+    QCOMPARE(Picture::load(named, {}, OutputMode::Stereo).oneViewSize(), QSize(32, 36));
+    // nor is a packing that has no size question (rows) or Not 3D
+    Picture::Options rows;
+    rows.inputLayout = Picture::Layout::Rows;
+    QVERIFY(Picture::setFileChoice(half, rows));
+    QCOMPARE(Picture::fileViewSize(half), Picture::ViewSize::Unknown);
+    QCOMPARE(Picture::load(half, {}, OutputMode::Stereo).oneViewSize(), QSize(64, 36));
+    // a text of the layer's name in a file says nothing: the layer's own word only
+    QImage forged = halfFrame;
+    forged.setText(QStringLiteral("Stereo3DOneViewSize"), QStringLiteral("10x1000"));
+    const QString forgedPath = write(QStringLiteral("forged.png"), forged);
+    QCOMPARE(Picture::load(forgedPath, {}, OutputMode::Stereo).oneViewSize(), QSize(64, 36));
+}
+
+void PictureTest::halfViewsSaved()
+{
+    // A correction with half size views cannot be saved into the file: the marks the save writes have no place for the
+    // size, and the file would then show its views squeezed. Refused with the reason, the file and the choice kept;
+    // full size views are saved as before.
+    QTemporaryDir dir(QDir::currentPath() + QStringLiteral("/halfsave-XXXXXX"));
+    QVERIFY(dir.isValid());
+    qputenv("XDG_STATE_HOME", QFile::encodeName(dir.filePath(QStringLiteral("state"))));
+    qputenv("XDG_CACHE_HOME", QFile::encodeName(dir.filePath(QStringLiteral("cache"))));
+    const auto restore = qScopeGuard([] {
+        qunsetenv("XDG_STATE_HOME");
+        qunsetenv("XDG_CACHE_HOME");
+    });
+    Picture::Options sideBySide;
+    sideBySide.inputLayout = Picture::Layout::SideBySide;
+    for (const char *format : {"PNG", "JPEG"}) {
+        const QString half = dir.filePath(QStringLiteral("half.") + QString::fromLatin1(format).toLower());
+        QVERIFY(twoViews(QSize(64, 36), false).save(half, format, 100));
+        QFile file(half);
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        const QByteArray before = file.readAll();
+        file.close();
+        QVERIFY(Picture::setFileChoice(half, sideBySide));
+        const Picture::SaveResult refused = Picture::saveFileChoice(half);
+        QVERIFY(!refused.success);
+        QCOMPARE(refused.error, QStringLiteral("This picture's views are half size, and the 3D mark this save writes cannot say so: saved into the file, "
+                                               "each view would be shown squeezed. The correction stays kept for this file."));
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        QCOMPARE(file.readAll(), before);
+        file.close();
+        QCOMPARE(Picture::fileChoice(half).inputLayout, Picture::Layout::SideBySide);
+        QCOMPARE(Picture::fileViewSize(half), Picture::ViewSize::Half);
+    }
+    // two square photos with the person's "full size views": saved as PNG's sTER, and the file then shows them alike
+    const QString square = dir.filePath(QStringLiteral("square.png"));
+    QVERIFY(twoViews(QSize(96, 48), false).save(square, "PNG"));
+    QVERIFY(Picture::setFileChoice(square, sideBySide));
+    QVERIFY(Picture::setFileViewSize(square, Picture::ViewSize::Full));
+    const Picture::SaveResult saved = Picture::saveFileChoice(square);
+    QVERIFY2(saved.success, qPrintable(saved.error));
+    QVERIFY(!Picture::hasFileChoice(square));
+    QCOMPARE(Picture::fileViewSize(square), Picture::ViewSize::Unknown);
+    const Picture shown = Picture::load(square, {}, OutputMode::Stereo);
+    QCOMPARE(shown.source, Picture::Source::FileMark);
+    QCOMPARE(shown.oneViewSize(), QSize(48, 48));
+}
+
 void PictureTest::storedCorrection()
 {
     // The correction stored with a file applies over its mark in load() and loadPair(), and goes away with it
@@ -1754,7 +1980,9 @@ void PictureTest::fileChoice()
     QCOMPARE(pair.source, Picture::Source::User);
     QCOMPARE(pair.layout, Picture::Layout::TopAndBottom);
     QCOMPARE(pair.eyeOrder, Picture::EyeOrder::RightFirst);
-    QCOMPARE(pair.left.size(), QSize(256, 36));
+    // a frame of a single picture's shape (3.56:1) given top and bottom holds half size views by the guess (row 747):
+    // each 384x54 view is shown 384x108, and the thumbnail's views have that shape
+    QCOMPARE(pair.left.size(), QSize(256, 72));
     const QImage leftBefore = pair.left;
     choice.swapEyes = true;
     QVERIFY(Picture::setFileChoice(wide, choice));

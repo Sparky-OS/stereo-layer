@@ -3,6 +3,7 @@
 #include "picture.h"
 #include "stereo-jpeg.h"
 #include "stereo-policy.h"
+#include "viewsize_p.h"
 #include <QBuffer>
 #include <QCoreApplication>
 #include <QFileInfo>
@@ -417,6 +418,13 @@ Picture::SaveResult Picture::saveCorrection(const QString &path, const Options &
         return { false, message(QT_TRANSLATE_NOOP("Stereo::PictureSave", "The requested layout, eye order or view is invalid.")) };
     if (requested.view != View::Stereo && requested.view != View::LeftOnly && requested.view != View::RightOnly && requested.view != View::Mono)
         return { false, message(QT_TRANSLATE_NOOP("Stereo::PictureSave", "The requested layout, eye order or view is invalid.")) };
+    // A packing chosen for a picture without a mark shows its views at half size by the guess or the person's word (row
+    // 747). The marks this save writes cannot say so: PNG's sTER holds only the eye order (PNG Extensions 1.4.0, 3.6), and
+    // the JPS descriptor written into a file that had none sets no half size flag; saved, each view would be shown squeezed.
+    if (viewSizeFor(path, requested) == ViewSize::Half)
+        return { false,
+            message(QT_TRANSLATE_NOOP("Stereo::PictureSave",
+                "This picture's views are half size, and the 3D mark this save writes cannot say so: saved into the file, each view would be shown squeezed. The correction stays kept for this file.")) };
     if (bytes.startsWith(pngSignature))
         return savePng(path, original, source, bytes, requested);
     Jpeg jpeg;

@@ -231,6 +231,18 @@ QString FileChoice::swapText() const { return FileChoiceList::swapText(); }
 
 QString FileChoice::swapToolTip() const { return FileChoiceList::swapToolTip(); }
 
+bool FileChoice::viewSizeOffered() const { return d->list->isViewSizeOffered(); }
+
+bool FileChoice::halfViews() const { return d->list->halfViews(); }
+
+void FileChoice::setHalfViews(bool half) { d->list->setHalfViews(half); }
+
+QString FileChoice::halfViewsText() const { return FileChoiceList::halfViewsText(); }
+
+QString FileChoice::fullViewsText() const { return FileChoiceList::fullViewsText(); }
+
+QString FileChoice::viewSizeToolTip() const { return FileChoiceList::viewSizeToolTip(); }
+
 bool FileChoice::saveEnabled() const { return d->list->isSaveEnabled(); }
 
 QString FileChoice::saveText() const { return FileChoiceList::saveText(); }

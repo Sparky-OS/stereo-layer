@@ -77,6 +77,11 @@ rename. This is not a lock against another program writing in the last interval 
 Ambiguous descriptors, truncated segments/scans, invalid/cyclic TIFF directories, overlapping or out-of-range images,
 non-disparity MPOs, unsupported packings and unindexed trailing JPEG data are refused with a message.
 Lossless JPEG (SOF3/7/11/15) is currently refused: the installed picture decoder is not a verification path for it.
+A correction of a picture without a mark whose views are shown at half size (a packing the person chose, side by side or
+top and bottom, on a frame of a single picture's shape, or their word "Half size views"; row 747) is refused with that
+reason, the file and the choice untouched: sTER holds only the eye order (section 3.6 above), and the descriptor written
+into a JPEG that had none sets no half size flag, so the saved file would show each view squeezed. Full size views save
+as before.
 This is not a JPS restriction or a need for DQT; APP3 insertion itself has no DQT dependency.
 Symbolic links are refused. A hard-link path is atomically replaced; other hard links retain the original inode.
 The operation keeps the file contents and metadata in memory; it targets photographs, not arbitrarily large data streams.

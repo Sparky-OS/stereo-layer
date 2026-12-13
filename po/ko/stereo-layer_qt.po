@@ -474,3 +474,19 @@ msgstr "PNG 스테레오 표시(sTER)는 오른쪽 그림을 8로 나누어떨�
 msgctxt "Stereo::PictureSave|"
 msgid "PNG has no mark that says a picture is not 3D (PNG Extensions 1.4.0, section 3.6, marks only stereo pairs), and without a mark this picture is shown as a pair by its shape."
 msgstr "PNG에는 그림이 3D가 아니라고 나타내는 표시가 없으며(PNG Extensions 1.4.0, 3.6절은 스테레오 쌍만 표시합니다), 표시가 없으면 이 그림은 모양 때문에 쌍으로 표시됩니다."
+
+msgctxt "Stereo::FileChoiceMenu|"
+msgid "Half size views"
+msgstr "절반 크기 뷰"
+
+msgctxt "Stereo::FileChoiceMenu|"
+msgid "Full size views"
+msgstr "전체 크기 뷰"
+
+msgctxt "Stereo::FileChoiceMenu|"
+msgid "Half size views were squeezed into one picture's frame, as a 3D television or a game saves them, and each is shown at the frame's shape; full size views are whole pictures, each shown at its own shape. The size is guessed from the picture's shape; the choice is kept with the program's own state: the file is not changed."
+msgstr "절반 크기 뷰는 3D TV나 게임이 저장하는 방식대로 그림 한 장의 틀에 눌려 들어가 있으며, 각각 그 틀의 모양으로 표시됩니다. 전체 크기 뷰는 각각 온전한 그림이며 저마다의 모양으로 표시됩니다. 크기는 그림의 모양으로 추정합니다. 선택은 프로그램 자체의 상태에 보관되며 파일은 변경되지 않습니다."
+
+msgctxt "Stereo::PictureSave|"
+msgid "This picture's views are half size, and the 3D mark this save writes cannot say so: saved into the file, each view would be shown squeezed. The correction stays kept for this file."
+msgstr "이 그림의 뷰는 절반 크기인데, 이 저장이 쓰는 3D 표시로는 그것을 나타낼 수 없습니다. 파일에 저장하면 각 뷰가 눌린 모양으로 표시됩니다. 보정은 이 파일에 대해 계속 보관됩니다."

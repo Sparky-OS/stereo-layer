@@ -389,8 +389,9 @@ STEREO_POLICY_EXPORT const struct stereo_policy_input_format *stereo_policy_inpu
  * none, -1 with errno set when the store cannot be read or the argument is bad. */
 STEREO_POLICY_EXPORT int stereo_policy_file_choice(const char *path, struct stereo_policy_file_choice *choice);
 
-/* Keeps choice for path, replacing its entry as a whole; a choice of all zeros, or null, removes the entry. Returns 0,
- * or -1 with errno set (the store cannot be written: say so to the person, the choice is not kept). */
+/* Keeps choice for path, replacing its choice as a whole (a size of its views kept by stereo_policy_set_file_views()
+ * stays); a choice of all zeros, or null, removes the entry, that size with it. Returns 0, or -1 with errno set (the
+ * store cannot be written: say so to the person, the choice is not kept). */
 STEREO_POLICY_EXPORT int stereo_policy_set_file_choice(const char *path, const struct stereo_policy_file_choice *choice);
 
 /* Where the entry of path is, or would be, for a message or a test. Returns 0, or -1 with errno set. */
@@ -408,6 +409,28 @@ STEREO_POLICY_EXPORT int stereo_policy_move_file_choice(const char *from, const 
 /* Looks at up to limit entry files, as a write does with STEREO_POLICY_FILE_PRUNE_STEP, and drops the records of
  * files that are gone. Returns the number dropped, or -1 with errno set. */
 STEREO_POLICY_EXPORT int stereo_policy_prune_file_choices(int limit);
+
+/*
+ * The size of the views the person keeps for a file, beside its choice: half size views, each squeezed to half the
+ * frame and shown as large as the whole frame (a 3D television's or a game's half side-by-side capture, 1920x1080 with
+ * two 960x1080 views), or full size views, each shown at its own shape. A packing chosen by hand for a picture that
+ * carries no mark is a packing without a size, as a mark without one is (MP4's st3d): a program shows it by the shape's
+ * guess, stereo_policy_video_views_by_shape() (half when the frame has a single picture's shape, 5:4 to 12:5), and the
+ * person corrects a wrong guess with this. It is kept in the file's entry, follows the file through
+ * stereo_policy_move_file_choice(), and goes with the entry when the choice is forgotten. No view is resampled for it:
+ * the program shows each view at its shape and the compositor makes the one resize. GUESSED is no size kept.
+ */
+#define STEREO_POLICY_VIEWS_GUESSED (-1)
+#define STEREO_POLICY_VIEWS_HALF 0
+#define STEREO_POLICY_VIEWS_FULL 1
+
+/* Reads the size kept for path into views (GUESSED when none is). Returns 1 when one is kept, 0 when not, -1 with
+ * errno set when the store cannot be read or the argument is bad. */
+STEREO_POLICY_EXPORT int stereo_policy_file_views(const char *path, int *views);
+
+/* Keeps views, HALF or FULL, for path, the rest of its entry as it was; GUESSED forgets it. Returns 0, or -1 with errno
+ * set (the store cannot be written: say so to the person, the size is not kept). */
+STEREO_POLICY_EXPORT int stereo_policy_set_file_views(const char *path, int views);
 
 #ifdef __cplusplus
 }

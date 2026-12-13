@@ -474,3 +474,19 @@ msgstr "PNG のステレオマーク (sTER) は右の画像を 8 で割り切れ
 msgctxt "Stereo::PictureSave|"
 msgid "PNG has no mark that says a picture is not 3D (PNG Extensions 1.4.0, section 3.6, marks only stereo pairs), and without a mark this picture is shown as a pair by its shape."
 msgstr "PNG には画像が 3D ではないことを示すマークがありません (PNG Extensions 1.4.0、3.6 節はステレオペアだけを示します)。マークがないと、この画像は形からペアとして表示されます。"
+
+msgctxt "Stereo::FileChoiceMenu|"
+msgid "Half size views"
+msgstr "半分のサイズのビュー"
+
+msgctxt "Stereo::FileChoiceMenu|"
+msgid "Full size views"
+msgstr "フルサイズのビュー"
+
+msgctxt "Stereo::FileChoiceMenu|"
+msgid "Half size views were squeezed into one picture's frame, as a 3D television or a game saves them, and each is shown at the frame's shape; full size views are whole pictures, each shown at its own shape. The size is guessed from the picture's shape; the choice is kept with the program's own state: the file is not changed."
+msgstr "半分のサイズのビューは、3D テレビやゲームが保存するように 1 枚の画像の枠に押し縮められており、それぞれ枠の形で表示されます。フルサイズのビューはそれぞれが 1 枚の画像で、それぞれ自身の形で表示されます。サイズは画像の形から推測されます。選択はプログラム自身の状態に保存され、ファイルは変更されません。"
+
+msgctxt "Stereo::PictureSave|"
+msgid "This picture's views are half size, and the 3D mark this save writes cannot say so: saved into the file, each view would be shown squeezed. The correction stays kept for this file."
+msgstr "この画像のビューは半分のサイズですが、この保存で書き込む 3D マークではそれを表せません。ファイルに保存すると、各ビューは押し縮められて表示されます。補正はこのファイルについて保存されたままです。"

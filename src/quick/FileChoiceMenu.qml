@@ -106,6 +106,47 @@ Controls.Menu {
         onObjectRemoved: (index, object) => root.removeItem(object as Item)
     }
 
+    // The size of the views of a picture without a mark given one of those packings: offered only there (row 747)
+    Controls.MenuSeparator {
+        readonly property bool offered: root.choice.viewSizeOffered
+
+        visible: offered
+        height: visible ? implicitHeight : 0
+    }
+
+    component ViewSize: Controls.MenuItem {
+        id: viewSize
+
+        required property FileChoice choice
+        required property bool half
+        readonly property bool offered: choice.viewSizeOffered
+
+        objectName: half ? "half-views" : "full-views"
+        text: half ? choice.halfViewsText : choice.fullViewsText
+        checkable: true
+        checked: choice.viewSizeOffered && choice.halfViews === half
+        visible: offered
+        height: visible ? implicitHeight : 0
+        Controls.ToolTip.text: choice.viewSizeToolTip
+        Controls.ToolTip.visible: hovered
+        Controls.ToolTip.delay: 1000
+        onTriggered: {
+            viewSize.choice.halfViews = viewSize.half;
+            // a click toggles the mark itself; the mark is the store's
+            checked = Qt.binding(() => viewSize.choice.viewSizeOffered && viewSize.choice.halfViews === viewSize.half);
+        }
+    }
+
+    ViewSize {
+        choice: root.choice
+        half: true
+    }
+
+    ViewSize {
+        choice: root.choice
+        half: false
+    }
+
     Group {
         choice: root.choice
         group: root.choice.interleaved

@@ -46,6 +46,11 @@ public:
     static QString swapWhatsThis();
     static QString saveText();
     static QString saveToolTip();
+    // The two sizes of the views of a picture without a mark given side by side or top and bottom (row 747): the words
+    // of the players' input list for the same idea ("Side by Side, Half Size Views", Dragon and Plank Player)
+    static QString halfViewsText();
+    static QString fullViewsText();
+    static QString viewSizeToolTip();
     // The words of the program's own "Enable 3D" (filechoicemenu.h, Enable3DAction), which is not an entry of this list:
     // they live here so that the widgets' and the QML face, and the catalogues, hold them once.
     static QString enable3DText();
@@ -73,11 +78,16 @@ public:
     bool swapEyes() const;
     bool isSwapEnabled() const;
     bool isSaveEnabled() const;
+    // Whether the first file's views have a size to choose (Picture::fileViewSize() is Half or Full), and which
+    bool isViewSizeOffered() const;
+    bool halfViews() const;
 
     // The person's acts; each keeps the choice of every file, says failed() for one that could not be kept and
     // changed() for those that were.
     void choose(int index);
     void setSwapEyes(bool swap);
+    // Keeps half (true) or full size views for every file whose views have a size to choose
+    void setHalfViews(bool half);
     void save();
     // Reads the store again (another program may have changed it)
     void refresh();
@@ -97,5 +107,6 @@ private:
     bool m_pair = true;
     bool m_swapEnabled = false;
     bool m_saveEnabled = false;
+    Picture::ViewSize m_viewSize = Picture::ViewSize::Unknown;
 };
 }
