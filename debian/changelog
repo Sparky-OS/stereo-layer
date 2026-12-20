@@ -1,3 +1,31 @@
+stereo-layer (1.26.1-1) unstable; urgency=medium
+
+  * A picture with transparency is compared as it shows over mid grey, not
+    black: a black drawing on a transparent background had no edge left
+    over black and stayed a pair by "too little to compare"; black ink and
+    white ink are both flat now when the halves are two pictures (row 1316).
+  * A picture that cannot be decoded whole (Qt's allocation limit) is read
+    again scaled where its format's reader can scale (JPEG), and its halves
+    are compared from that when each is at least 256 pixels wide, on the
+    viewer's route as on the thumbnail's; the shape is judged on the file's
+    own size, and the log names that size and the second decode. The
+    viewer's route now gets that picture where it got none.
+  * A JPEG XL turned by its orientation is judged on its stored shape, as a
+    turned JPEG is, so Gwenview's own reader, the thumbnail and the viewer
+    give it one verdict; a marked JPEG XL still gives its views as shown.
+  * New: Picture::unmarkedInPairShape(), the files whose pair or flat
+    verdict the halves decide, for a file manager to offer them the
+    per-file input menu whether it shows them flat or as a pair.
+  * debian/copyright: one stand-alone paragraph per licence (GPL-2+ and
+    CC0-1.0 included), the full legal code of CC-BY-2.0, and a stanza for
+    the correction tests' fifteen samples (CC0-1.0).
+  * Tests: the older swap attribute, a kept right-eye view, the line that
+    says the halves are not asked, orientations 5 to 8 of a turned JPEG and
+    JPEG XL, ink on a transparent background, the sample as Qt's smooth
+    reduction, and the files a file manager offers the menu.
+
+ -- Daniel Ramos (Capitain Jack) <Capitain_Jack@yahoo.com>  Sun, 20 Dec 2026 06:12:57 +0000
+
 stereo-layer (1.26.0-1) unstable; urgency=medium
 
   * An unmarked picture in the shape of a pair (2:1 to 3.6:1) with no
