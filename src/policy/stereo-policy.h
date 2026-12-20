@@ -321,6 +321,53 @@ STEREO_POLICY_EXPORT int stereo_policy_picture_pair_by_shape(int width, int heig
 STEREO_POLICY_EXPORT int stereo_policy_picture_pair_by_content(const unsigned char *rgb, int width, int height, int stride);
 
 /*
+ * The last safety net's one question about an unmarked still picture in the shape of a pair (row 1311): are its two
+ * halves certainly two different pictures? Two views of one scene hold the same things a little to the side; two
+ * pictures side by side (two drawings, a screenshot, a strip of photographs) hold things the other half lacks. The
+ * question is turned round from stereo_policy_picture_pair_by_content()'s "is it positively a pair?", which left real
+ * pairs with little depth flat (ORDER 504): every doubt is a pair.
+ *
+ * The caller hands the sample of the picture, never the picture: both halves side by side, each reduced to
+ * STEREO_POLICY_TWO_PICTURES_VIEW pixels wide (a narrower half as it is), as 8-bit RGB, three bytes a pixel, stride bytes a
+ * row. The reduction is the caller's and must be one for every route a picture takes, so that a thumbnail and a viewer
+ * get one answer: Stereo::Picture reduces the whole picture, an odd last column left out, to twice that width with Qt's
+ * smooth scaling (QImage::scaled(), Qt::SmoothTransformation), from a decode of at least that size, a transparent pixel
+ * taken as it shows over black. This function never reduces: a sample with a half wider than
+ * STEREO_POLICY_TWO_PICTURES_VIEW is refused, and so is one taller than STEREO_POLICY_TWO_PICTURES_ROWS rows (twice a
+ * half's width: a picture in the shape of a pair, 2:1 or wider, gives at most a half's width).
+ *
+ * Each half of the sample is cut into blocks of 16 by 16 pixels; a block with structure along its rows (a standard
+ * deviation of brightness, Rec. 601 weights, of at least 4 levels, and at least a quarter of its gradient energy across
+ * the columns) is looked for in the other half, in colour, each channel with its own mean, within an eighth of a half's
+ * width to either side and four rows up or down. A block whose best normalised correlation there is under one half is
+ * absent from the other half. The halves are two pictures when, in either direction, at least
+ * STEREO_POLICY_TWO_PICTURES_PERMILLE thousandths of at least STEREO_POLICY_TWO_PICTURES_BLOCKS such blocks are absent;
+ * they match when a direction has that many blocks and neither direction is two pictures; with fewer blocks with
+ * structure in both directions (nearly empty, one colour, smooth) there is too little to compare.
+ *
+ * figures, when not null, receives four counts: the blocks with structure of the left half, how many of them the right
+ * half lacks, the same for the right half, and how many of those the left half lacks. The figure a program reports is
+ * the larger of the two absent shares counted, a direction counted when it has STEREO_POLICY_TWO_PICTURES_BLOCKS blocks.
+ * Returns STEREO_POLICY_TWO_PICTURES_TWO (shown flat), STEREO_POLICY_TWO_PICTURES_MATCH or
+ * STEREO_POLICY_TWO_PICTURES_TOO_LITTLE (both a pair: a doubt stays a pair), or -1 for a bad argument. The caller asks it
+ * only of a picture the shape rule makes a pair and that carries no mark and no per-file choice.
+ *
+ * Measured on row 1311's three sets (77 real pairs, 40 flat pictures and 12 of the hard middle, each also as a JPEG):
+ * the highest share of a real pair is 0.196 (one eye turned 3 degrees), the lowest of a flat picture 0.258; a file
+ * manager's icon grid (0.000 to 0.120) and a wide list whose right half is blank (too little) stay pairs, and the
+ * person's "Not 3D" for the file is their correction. The figures of every file are the layer's fixtures
+ * (autotests/twopictures).
+ */
+#define STEREO_POLICY_TWO_PICTURES_VIEW 256
+#define STEREO_POLICY_TWO_PICTURES_ROWS (2 * STEREO_POLICY_TWO_PICTURES_VIEW)
+#define STEREO_POLICY_TWO_PICTURES_PERMILLE 250
+#define STEREO_POLICY_TWO_PICTURES_BLOCKS 12
+#define STEREO_POLICY_TWO_PICTURES_MATCH 0
+#define STEREO_POLICY_TWO_PICTURES_TWO 1
+#define STEREO_POLICY_TWO_PICTURES_TOO_LITTLE 2
+STEREO_POLICY_EXPORT int stereo_policy_picture_two_pictures(const unsigned char *rgb, int width, int height, int stride, int figures[4]);
+
+/*
  * The user's correction stored with a file, for a file whose mark has its eyes the wrong way round: the extended
  * attribute user.stereo-policy.swap-eyes, "1", which copies and moves that keep extended attributes keep. Returns 1
  * when the file carries it, 0 when it does not, -1 when the file system keeps no extended attributes, the file cannot
