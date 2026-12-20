@@ -327,30 +327,41 @@ STEREO_POLICY_EXPORT int stereo_policy_picture_pair_by_content(const unsigned ch
  * question is turned round from stereo_policy_picture_pair_by_content()'s "is it positively a pair?", which left real
  * pairs with little depth flat (ORDER 504): every doubt is a pair.
  *
- * Each half is reduced, as an area average, to at most STEREO_POLICY_TWO_PICTURES_VIEW pixels wide (a smaller picture is
- * compared as it is), so a thumbnail and a viewer get one answer. Each half is cut into blocks of 16 by 16 pixels; a
- * block with structure along its rows (a standard deviation of brightness of at least 4 levels, and at least a quarter
- * of its gradient energy across the columns) is looked for in the other half, in colour, each channel with its own
- * mean, within an eighth of a half's width to either side and four rows up or down. A block whose best normalised
- * correlation there is under one half is absent from the other half. The halves are two pictures when, in either
- * direction, at least STEREO_POLICY_TWO_PICTURES_PERMILLE thousandths of at least STEREO_POLICY_TWO_PICTURES_BLOCKS
- * such blocks are absent. A picture with fewer blocks with structure (nearly empty, one colour, smooth) says nothing,
- * and stays a pair.
+ * The caller hands the sample of the picture, never the picture: both halves side by side, each reduced to
+ * STEREO_POLICY_TWO_PICTURES_VIEW pixels wide (a narrower half as it is), as 8-bit RGB, three bytes a pixel, stride bytes a
+ * row. The reduction is the caller's and must be one for every route a picture takes, so that a thumbnail and a viewer
+ * get one answer: Stereo::Picture reduces the whole picture, an odd last column left out, to twice that width with Qt's
+ * smooth scaling (QImage::scaled(), Qt::SmoothTransformation), from a decode of at least that size. This function never
+ * reduces: a sample with a half wider than STEREO_POLICY_TWO_PICTURES_VIEW is refused.
  *
- * rgb holds the whole picture, both halves, as 8-bit RGB, three bytes a pixel, stride bytes a row; of an odd width the
- * last column is left out. figures, when not null, receives four counts: the blocks with structure of the left half,
- * how many of them the right half lacks, the same for the right half, and how many of those the left half lacks.
- * Returns 1 for two pictures (shown flat), 0 for a picture that may be a pair (shown as one), -1 for a bad argument.
- * The caller asks it only of a picture the shape rule makes a pair and that carries no mark and no per-file choice.
+ * Each half of the sample is cut into blocks of 16 by 16 pixels; a block with structure along its rows (a standard
+ * deviation of brightness, Rec. 601 weights, of at least 4 levels, and at least a quarter of its gradient energy across
+ * the columns) is looked for in the other half, in colour, each channel with its own mean, within an eighth of a half's
+ * width to either side and four rows up or down. A block whose best normalised correlation there is under one half is
+ * absent from the other half. The halves are two pictures when, in either direction, at least
+ * STEREO_POLICY_TWO_PICTURES_PERMILLE thousandths of at least STEREO_POLICY_TWO_PICTURES_BLOCKS such blocks are absent;
+ * they match when a direction has that many blocks and neither direction is two pictures; with fewer blocks with
+ * structure in both directions (nearly empty, one colour, smooth) there is too little to compare.
  *
- * A study, asked by nothing yet: measured on row 1311's three sets it keeps every real pair a pair (highest share
- * 0.196) and makes drawings, editors, terminals, desktops and strips flat (lowest 0.258), but Dolphin's icon view of a
- * folder of folders (0.000 to 0.120) and a wide list view whose right half is blank (too few blocks) stay pairs, so no
- * threshold separates the two groups and the stop rule of that row held it back from Picture.
+ * figures, when not null, receives four counts: the blocks with structure of the left half, how many of them the right
+ * half lacks, the same for the right half, and how many of those the left half lacks. The figure a program reports is
+ * the larger of the two absent shares counted, a direction counted when it has STEREO_POLICY_TWO_PICTURES_BLOCKS blocks.
+ * Returns STEREO_POLICY_TWO_PICTURES_TWO (shown flat), STEREO_POLICY_TWO_PICTURES_MATCH or
+ * STEREO_POLICY_TWO_PICTURES_TOO_LITTLE (both a pair: a doubt stays a pair), or -1 for a bad argument. The caller asks it
+ * only of a picture the shape rule makes a pair and that carries no mark and no per-file choice.
+ *
+ * Measured on row 1311's three sets (77 real pairs, 40 flat pictures and 12 of the hard middle, each also as a JPEG):
+ * the highest share of a real pair is 0.196 (one eye turned 3 degrees), the lowest of a flat picture 0.258; a file
+ * manager's icon grid (0.000 to 0.120) and a wide list whose right half is blank (too little) stay pairs, and the
+ * person's "Not 3D" for the file is their correction. The figures of every file are the layer's fixtures
+ * (autotests/twopictures).
  */
 #define STEREO_POLICY_TWO_PICTURES_VIEW 256
 #define STEREO_POLICY_TWO_PICTURES_PERMILLE 250
 #define STEREO_POLICY_TWO_PICTURES_BLOCKS 12
+#define STEREO_POLICY_TWO_PICTURES_MATCH 0
+#define STEREO_POLICY_TWO_PICTURES_TWO 1
+#define STEREO_POLICY_TWO_PICTURES_TOO_LITTLE 2
 STEREO_POLICY_EXPORT int stereo_policy_picture_two_pictures(const unsigned char *rgb, int width, int height, int stride, int figures[4]);
 
 /*

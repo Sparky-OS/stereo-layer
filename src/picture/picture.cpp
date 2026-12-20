@@ -8,6 +8,7 @@
 #include "stereo-dibr.h"
 #include "viewsize_p.h"
 #include "stereo-policy.h"
+#include "twopictures_p.h"
 
 #include <QByteArrayView>
 #include <QCoreApplication>
@@ -221,9 +222,11 @@ Decision decide(const QString &fileMetadata, const QByteArray &format, const QBy
 // A stereo photograph is two pictures next to each other: from two squares (2:1) to two 16:9 pictures (32:9, 3.56:1),
 // with a little margin. A wider picture is a panorama, and a tall one a portrait or a phone screenshot: the shape never
 // says top and bottom. Inside that band, a picture without a mark is a side-by-side pair: the last safety net for files that
-// say nothing (Daniel, 2026-10-13), and the pixels are not asked. A pair with a shallow or no depth, a sunk texture say, has
-// halves a comparison cannot tell from two unrelated ones, and a comparison that says "not a pair" leaves a real pair flat
-// (ORDER 504). Picture::pairByContent() stays for a program that wants the comparison itself.
+// say nothing (Daniel, 2026-10-13). One question of the pixels follows it (row 1311): are the halves certainly two
+// different pictures (twoPictures())? Only then is the picture flat; halves that match, and halves with too little to
+// compare, stay a pair, because a pair with a shallow or no depth has halves a comparison cannot tell from two unrelated
+// ones (ORDER 504: asked the other way round, "is it positively a pair?", it left real pairs flat). Picture::pairByContent()
+// stays for a program that wants that older comparison itself.
 bool pairByShape(const QSize &size) { return stereo_policy_picture_pair_by_shape(size.width(), size.height()) == 1; }
 
 // Why an unmarked picture is shown as a pair or flat, for whoever asks the log (QT_LOGGING_RULES="org.sparky.stereo.picture=true").
@@ -241,6 +244,32 @@ void logShape(const QSize &size, bool pair, bool panorama)
     } else {
         qCDebug(qLcPicture).noquote() << "unmarked picture" << size << "is shown flat: no mark, and its shape" << ratio
                                       << ": 1 is outside 2:1 to 3.6:1";
+    }
+}
+
+// One line for each decision the pixels make about an unmarked picture: the shape, the halves' verdict with its figure and
+// counts, and the colours where they decided, so a wrong verdict a person meets comes back with its number.
+void logPixels(const QSize &size, bool panorama, bool shape, const TwoPictures &halves, Picture::AnaglyphColorPair anaglyph)
+{
+    if (!qLcPicture().isDebugEnabled() || size.height() <= 0) {
+        return;
+    }
+    if (!shape && anaglyph == Picture::AnaglyphColorPair::None) {
+        logShape(size, false, panorama);
+        return;
+    }
+    const QString ratio = QString::number(double(size.width()) / size.height(), 'f', 3) + QStringLiteral(":1");
+    const QString colours = anaglyph == Picture::AnaglyphColorPair::RedCyan    ? QStringLiteral("red and cyan")
+        : anaglyph == Picture::AnaglyphColorPair::GreenMagenta                 ? QStringLiteral("green and magenta")
+                                                                               : QStringLiteral("amber and blue");
+    if (!shape) {
+        qCDebug(qLcPicture).noquote() << "unmarked picture" << size << ratio << "is an anaglyph by its colours," << colours
+                                      << "(its shape is outside 2:1 to 3.6:1)";
+    } else if (anaglyph != Picture::AnaglyphColorPair::None) {
+        qCDebug(qLcPicture).noquote() << "unmarked picture" << size << ratio << "is an anaglyph by its colours," << colours
+                                      << "(the halves:" << halves.words() + QStringLiteral(";") << halves.counts() + QStringLiteral(")");
+    } else {
+        qCDebug(qLcPicture).noquote() << "unmarked picture" << size << ratio << halves.words() + QStringLiteral(";") << halves.counts();
     }
 }
 
@@ -597,12 +626,15 @@ Picture Picture::loadPair(
         return {};
     }
     // A packed picture holds two views in either direction, so each image is decoded to fit twice the bound. Interleaved,
-    // checkerboard and quincunx views are taken from the picture's own pixels, so those are decoded at their size.
+    // checkerboard and quincunx views are taken from the picture's own pixels, so those are decoded at their size, and so is
+    // an unmarked picture in the shape of a pair: its halves are compared from the sample the viewer makes of the whole
+    // decode (twoPicturesSample()), and a smaller decode (JPEG's scaled decoding) would make another sample, whose verdict
+    // could differ from the viewer's (row 1311).
     const QSize limit = bound * 2;
-    const bool interleaved = decision.packing == Layout::Rows || decision.packing == Layout::Columns || decision.packing == Layout::Checkerboard
-        || decision.packing == Layout::SideBySideQuincunx;
-    const auto read = [&reader, &limit, interleaved](const QSize &size) {
-        if (!interleaved && size.isValid() && reader.supportsOption(QImageIOHandler::ScaledSize)
+    const bool ownSize = decision.packing == Layout::Rows || decision.packing == Layout::Columns || decision.packing == Layout::Checkerboard
+        || decision.packing == Layout::SideBySideQuincunx || decision.pixels;
+    const auto read = [&reader, &limit, ownSize](const QSize &size) {
+        if (!ownSize && size.isValid() && reader.supportsOption(QImageIOHandler::ScaledSize)
             && (size.width() > limit.width() || size.height() > limit.height() || reader.format() == "svg" || reader.format() == "svgz")) {
             QSize scaled = size.scaled(limit, Qt::KeepAspectRatio);
             scaled = QSize(qMax(2, scaled.width() & ~1), qMax(2, scaled.height() & ~1));
@@ -692,16 +724,25 @@ Picture fromImagesComparing(const QImage &input, const QImage &second, const QSt
     }
     Decision decision = decide(metadata, format, header, !second.isNull(), options, overMark);
     if (decision.pixels) {
-        decision.anaglyph = Picture::detectAnaglyph(image);
-        if (decision.anaglyph != AnaglyphColorPair::None) {
-            decision.source = Source::Detection;
-        } else if (!decision.panorama && pairByShape(image.size())) {
+        // The shape, then the halves (twoPictures(), row 1311): halves that match are views of one scene, a pair, and the
+        // colour test does not overrule them (row 1314: real pairs were taken for red-cyan pictures). Where the halves are
+        // two pictures, or too little to compare, or the shape is not a pair's, the colour test runs first, as before.
+        const bool shape = !decision.panorama && pairByShape(image.size());
+        const TwoPictures halves = shape ? twoPictures(image) : TwoPictures();
+        if (shape && halves.verdict == STEREO_POLICY_TWO_PICTURES_MATCH) {
             decision.packing = Layout::SideBySide;
             decision.source = Source::Shape;
-            logShape(image.size(), true, false);
         } else {
-            logShape(image.size(), false, decision.panorama);
+            decision.anaglyph = Picture::detectAnaglyph(image);
+            if (decision.anaglyph != AnaglyphColorPair::None) {
+                decision.source = Source::Detection;
+            } else if (shape && halves.verdict != STEREO_POLICY_TWO_PICTURES_TWO) {
+                // too little to compare (or not compared): a doubt stays a pair
+                decision.packing = Layout::SideBySide;
+                decision.source = Source::Shape;
+            }
         }
+        logPixels(image.size(), decision.panorama, shape, halves, decision.anaglyph);
     }
     if (decision.packing == Layout::None && decision.anaglyph == AnaglyphColorPair::None) {
         result.source = decision.source;

@@ -148,9 +148,6 @@ int stereo_policy_picture_pair_by_content(const unsigned char *rgb, int width, i
 
 /* Are the two halves of an unmarked picture certainly two different pictures? (row 1311; the header says how.) */
 
-#ifndef TWO_VIEW
-#define TWO_VIEW STEREO_POLICY_TWO_PICTURES_VIEW /* a half is compared at no more than this width */
-#endif
 #define TWO_BLOCK 16 /* side of a block, in sample pixels */
 #ifndef TWO_VERTICAL
 #define TWO_VERTICAL 4 /* the vertical search, in sample pixels, either way */
@@ -168,43 +165,17 @@ int stereo_policy_picture_pair_by_content(const unsigned char *rgb, int width, i
 #define TWO_ABSENT 0.5f /* a block whose best normalised correlation in the other half is under this is absent from it */
 #endif
 
-/* One half reduced to vw by vh: the mean of the source pixels whose centres fall in each sample pixel (a box), as
- * three planes of colour and one of brightness (Rec. 601 weights, rounded to whole levels). */
-static void two_reduce(const unsigned char *rgb, int stride, int x0, int half, int height, int vw, int vh, float *planes, float *luma)
+/* One half of the sample as three planes of colour and one of brightness (Rec. 601 weights, rounded to whole levels). */
+static void two_planes(const unsigned char *rgb, int stride, int x0, int vw, int vh, float *planes, float *luma)
 {
-    const double sx = (double)half / vw;
-    const double sy = (double)height / vh;
     for (int y = 0; y < vh; ++y) {
-        /* source rows whose centre (j + 0.5) lies in [y * sy, (y + 1) * sy) */
-        int j0 = (int)ceil(y * sy - 0.5), j1 = (int)ceil((y + 1) * sy - 0.5);
-        if (j0 < 0)
-            j0 = 0;
-        if (j1 > height)
-            j1 = height;
-        if (j1 <= j0)
-            j1 = j0 + 1 <= height ? j0 + 1 : j0;
-        for (int x = 0; x < vw; ++x) {
-            int i0 = (int)ceil(x * sx - 0.5), i1 = (int)ceil((x + 1) * sx - 0.5);
-            if (i0 < 0)
-                i0 = 0;
-            if (i1 > half)
-                i1 = half;
-            if (i1 <= i0)
-                i1 = i0 + 1 <= half ? i0 + 1 : i0;
-            double sum[3] = { 0, 0, 0 };
-            for (int j = j0; j < j1; ++j) {
-                const unsigned char *p = rgb + (long)j * stride + (long)(x0 + i0) * 3;
-                for (int i = i0; i < i1; ++i, p += 3) {
-                    sum[0] += p[0];
-                    sum[1] += p[1];
-                    sum[2] += p[2];
-                }
-            }
-            const double n = (double)(j1 - j0) * (i1 - i0);
+        const unsigned char *p = rgb + (long)y * stride + (long)x0 * 3;
+        for (int x = 0; x < vw; ++x, p += 3) {
             float *out = planes + ((long)y * vw + x) * 3;
-            for (int c = 0; c < 3; ++c)
-                out[c] = n > 0 ? (float)(sum[c] / n) : 0.0f;
-            luma[(long)y * vw + x] = (float)floor((299.0 * out[0] + 587.0 * out[1] + 114.0 * out[2]) / 1000.0 + 0.5);
+            out[0] = p[0];
+            out[1] = p[1];
+            out[2] = p[2];
+            luma[(long)y * vw + x] = (float)floor((299.0 * p[0] + 587.0 * p[1] + 114.0 * p[2]) / 1000.0 + 0.5);
         }
     }
 }
@@ -327,16 +298,10 @@ int stereo_policy_picture_two_pictures(const unsigned char *rgb, int width, int 
 {
     if (figures)
         figures[0] = figures[1] = figures[2] = figures[3] = 0;
-    if (!rgb || width < 2 || height < 1 || stride < width * 3)
+    /* the sample, never the picture: this function does not reduce (the header says why) */
+    if (!rgb || width < 2 || height < 1 || stride < width * 3 || width / 2 > STEREO_POLICY_TWO_PICTURES_VIEW)
         return -1;
-    const int half = width / 2;
-    int vw = half, vh = height;
-    if (half > TWO_VIEW) {
-        vw = TWO_VIEW;
-        vh = (int)floor((double)height * vw / half + 0.5);
-        if (vh < 1)
-            vh = 1;
-    }
+    const int vw = width / 2, vh = height;
     const long n = (long)vw * vh;
     const long integral = 3L * (vw + 1) * (vh + 1);
     float *planes = malloc(sizeof(float) * n * 8);
@@ -347,8 +312,8 @@ int stereo_policy_picture_two_pictures(const unsigned char *rgb, int width, int 
         return -1;
     }
     float *left = planes, *right = planes + 3 * n, *lluma = planes + 6 * n, *rluma = planes + 7 * n;
-    two_reduce(rgb, stride, 0, half, height, vw, vh, left, lluma);
-    two_reduce(rgb, stride, half, half, height, vw, vh, right, rluma);
+    two_planes(rgb, stride, 0, vw, vh, left, lluma);
+    two_planes(rgb, stride, vw, vw, vh, right, rluma);
     double *lsum = sums, *lsq = sums + integral, *rsum = sums + 2 * integral, *rsq = sums + 3 * integral;
     two_integrals(left, vw, vh, lsum, lsq);
     two_integrals(right, vw, vh, rsum, rsq);
@@ -360,8 +325,13 @@ int stereo_policy_picture_two_pictures(const unsigned char *rgb, int width, int 
     if (figures)
         for (int k = 0; k < 4; ++k)
             figures[k] = counts[k];
-    for (int k = 0; k < 4; k += 2)
-        if (counts[k] >= STEREO_POLICY_TWO_PICTURES_BLOCKS && 1000L * counts[k + 1] >= (long)STEREO_POLICY_TWO_PICTURES_PERMILLE * counts[k])
-            return 1;
-    return 0;
+    int compared = 0;
+    for (int k = 0; k < 4; k += 2) {
+        if (counts[k] < STEREO_POLICY_TWO_PICTURES_BLOCKS)
+            continue;
+        compared = 1;
+        if (1000L * counts[k + 1] >= (long)STEREO_POLICY_TWO_PICTURES_PERMILLE * counts[k])
+            return STEREO_POLICY_TWO_PICTURES_TWO;
+    }
+    return compared ? STEREO_POLICY_TWO_PICTURES_MATCH : STEREO_POLICY_TWO_PICTURES_TOO_LITTLE;
 }

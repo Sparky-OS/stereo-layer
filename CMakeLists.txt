@@ -102,7 +102,7 @@ find_package(KF6Screen REQUIRED)
 ecm_install_po_files_as_qm(po)
 
 
-add_library(StereoLayer SHARED src/picture/picture.cpp src/picture/picturesave.cpp src/picture/animatedpicture.cpp src/picture/iconsurface.cpp src/picture/animatedpicture.h src/picture/jxlmark.cpp src/picture/jxlmark_p.h src/picture/mark.cpp src/picture/anaglyph.cpp src/picture/panorama.cpp src/picture/render.cpp
+add_library(StereoLayer SHARED src/picture/picture.cpp src/picture/picturesave.cpp src/picture/animatedpicture.cpp src/picture/iconsurface.cpp src/picture/animatedpicture.h src/picture/jxlmark.cpp src/picture/jxlmark_p.h src/picture/mark.cpp src/picture/anaglyph.cpp src/picture/twopictures.cpp src/picture/twopictures_p.h src/picture/panorama.cpp src/picture/render.cpp
     src/video/video.cpp src/video/video.h
     src/output/screenmode.cpp src/output/screenmode.h
     src/wayland/surface.cpp src/wayland/surface_p.h

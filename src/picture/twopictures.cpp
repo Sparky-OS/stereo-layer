@@ -1,0 +1,80 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-FileCopyrightText: 2026 Daniel Campos Ramos <Capitain_Jack@yahoo.com>
+
+#include "twopictures_p.h"
+#include "stereo-policy.h"
+
+#include <algorithm>
+
+namespace Stereo
+{
+double TwoPictures::figure() const
+{
+    double share = 0;
+    for (int k = 0; k < 4; k += 2) {
+        if (figures[k] >= STEREO_POLICY_TWO_PICTURES_BLOCKS) {
+            share = std::max(share, double(figures[k + 1]) / figures[k]);
+        }
+    }
+    return share;
+}
+
+QString TwoPictures::words() const
+{
+    switch (verdict) {
+    case STEREO_POLICY_TWO_PICTURES_MATCH:
+        return QStringLiteral("pair by shape: halves match");
+    case STEREO_POLICY_TWO_PICTURES_TOO_LITTLE:
+        return QStringLiteral("pair by shape: too little to compare");
+    case STEREO_POLICY_TWO_PICTURES_TWO:
+        return QStringLiteral("flat: the halves are two pictures");
+    default:
+        return QStringLiteral("pair by shape: the halves were not compared");
+    }
+}
+
+QString TwoPictures::counts() const
+{
+    return QStringLiteral("figure %1 (flat from %2), sample %3x%4, left half %5 blocks %6 absent, right half %7 blocks %8 absent")
+        .arg(figure(), 0, 'f', 3)
+        .arg(STEREO_POLICY_TWO_PICTURES_PERMILLE / 1000.0, 0, 'f', 3)
+        .arg(sample.width())
+        .arg(sample.height())
+        .arg(figures[0])
+        .arg(figures[1])
+        .arg(figures[2])
+        .arg(figures[3]);
+}
+
+QImage twoPicturesSample(const QImage &picture)
+{
+    if (picture.isNull() || picture.width() < 2) {
+        return {};
+    }
+    const int half = picture.width() / 2;
+    QImage even = picture.width() % 2 ? picture.copy(0, 0, 2 * half, picture.height()) : picture;
+    if (half > STEREO_POLICY_TWO_PICTURES_VIEW) {
+        const int width = STEREO_POLICY_TWO_PICTURES_VIEW;
+        const int height = std::max(1, qRound(double(picture.height()) * width / half));
+        even = even.scaled(2 * width, height, Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
+    }
+    return even.convertToFormat(QImage::Format_RGB888);
+}
+
+TwoPictures twoPicturesOfSample(const QImage &sample)
+{
+    TwoPictures result;
+    if (sample.isNull()) {
+        return result;
+    }
+    const QImage rgb = sample.format() == QImage::Format_RGB888 ? sample : sample.convertToFormat(QImage::Format_RGB888);
+    result.sample = rgb.size();
+    result.verdict = stereo_policy_picture_two_pictures(rgb.constBits(), rgb.width(), rgb.height(), int(rgb.bytesPerLine()), result.figures);
+    return result;
+}
+
+TwoPictures twoPictures(const QImage &picture)
+{
+    return twoPicturesOfSample(twoPicturesSample(picture));
+}
+}
