@@ -321,6 +321,39 @@ STEREO_POLICY_EXPORT int stereo_policy_picture_pair_by_shape(int width, int heig
 STEREO_POLICY_EXPORT int stereo_policy_picture_pair_by_content(const unsigned char *rgb, int width, int height, int stride);
 
 /*
+ * The last safety net's one question about an unmarked still picture in the shape of a pair (row 1311): are its two
+ * halves certainly two different pictures? Two views of one scene hold the same things a little to the side; two
+ * pictures side by side (two drawings, a screenshot, a strip of photographs) hold things the other half lacks. The
+ * question is turned round from stereo_policy_picture_pair_by_content()'s "is it positively a pair?", which left real
+ * pairs with little depth flat (ORDER 504): every doubt is a pair.
+ *
+ * Each half is reduced, as an area average, to at most STEREO_POLICY_TWO_PICTURES_VIEW pixels wide (a smaller picture is
+ * compared as it is), so a thumbnail and a viewer get one answer. Each half is cut into blocks of 16 by 16 pixels; a
+ * block with structure along its rows (a standard deviation of brightness of at least 4 levels, and at least a quarter
+ * of its gradient energy across the columns) is looked for in the other half, in colour, each channel with its own
+ * mean, within an eighth of a half's width to either side and four rows up or down. A block whose best normalised
+ * correlation there is under one half is absent from the other half. The halves are two pictures when, in either
+ * direction, at least STEREO_POLICY_TWO_PICTURES_PERMILLE thousandths of at least STEREO_POLICY_TWO_PICTURES_BLOCKS
+ * such blocks are absent. A picture with fewer blocks with structure (nearly empty, one colour, smooth) says nothing,
+ * and stays a pair.
+ *
+ * rgb holds the whole picture, both halves, as 8-bit RGB, three bytes a pixel, stride bytes a row; of an odd width the
+ * last column is left out. figures, when not null, receives four counts: the blocks with structure of the left half,
+ * how many of them the right half lacks, the same for the right half, and how many of those the left half lacks.
+ * Returns 1 for two pictures (shown flat), 0 for a picture that may be a pair (shown as one), -1 for a bad argument.
+ * The caller asks it only of a picture the shape rule makes a pair and that carries no mark and no per-file choice.
+ *
+ * A study, asked by nothing yet: measured on row 1311's three sets it keeps every real pair a pair (highest share
+ * 0.196) and makes drawings, editors, terminals, desktops and strips flat (lowest 0.258), but Dolphin's icon view of a
+ * folder of folders (0.000 to 0.120) and a wide list view whose right half is blank (too few blocks) stay pairs, so no
+ * threshold separates the two groups and the stop rule of that row held it back from Picture.
+ */
+#define STEREO_POLICY_TWO_PICTURES_VIEW 256
+#define STEREO_POLICY_TWO_PICTURES_PERMILLE 250
+#define STEREO_POLICY_TWO_PICTURES_BLOCKS 12
+STEREO_POLICY_EXPORT int stereo_policy_picture_two_pictures(const unsigned char *rgb, int width, int height, int stride, int figures[4]);
+
+/*
  * The user's correction stored with a file, for a file whose mark has its eyes the wrong way round: the extended
  * attribute user.stereo-policy.swap-eyes, "1", which copies and moves that keep extended attributes keep. Returns 1
  * when the file carries it, 0 when it does not, -1 when the file system keeps no extended attributes, the file cannot
