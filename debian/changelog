@@ -1,3 +1,28 @@
+stereo-layer (1.26.0-1) unstable; urgency=medium
+
+  * An unmarked picture in the shape of a pair (2:1 to 3.6:1) with no
+    per-file choice is shown flat when its two halves are certainly two
+    different pictures: a flat drawing, a banner, a strip, a chart or a
+    screenshot of that shape is no longer cut in two (row 1311). Every
+    doubt stays a pair: halves that match, and halves with too little to
+    compare (a textureless pair, a nearly empty picture, a file manager's
+    icon grid). A marked file and a file with a choice are never tested.
+  * New in libstereo-policy1: stereo_policy_picture_two_pictures(), which
+    takes the sample of a picture (both halves, each 256 pixels wide) and
+    never reduces by itself. Stereo::Picture makes the sample one way for
+    every route, and decodes such a picture at its own size for a
+    thumbnail too, so a thumbnail and the viewer get one verdict.
+  * A picture whose halves match is a side-by-side pair and is no longer
+    taken for a red-cyan picture by its colours (row 1314); where the
+    halves are two pictures or too little to compare, the colour test runs
+    first, as before.
+  * Each decision is told in the log category org.sparky.stereo.picture,
+    with its verdict in words, its figure and the counts behind it.
+  * The layer's tests carry the samples of row 1311's sets with their
+    verdicts and figures (autotests/twopictures).
+
+ -- Daniel Ramos (Capitain Jack) <Capitain_Jack@yahoo.com>  Sun, 20 Dec 2026 02:41:55 +0000
+
 stereo-layer (1.25.0-1) unstable; urgency=medium
 
   * A picture without a mark that the person gives "Side by side" or "Top and
