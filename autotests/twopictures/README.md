@@ -33,5 +33,5 @@ A change to the rule or to the reduction that moves a verdict fails `twopictures
 - The edition's stereo wallpapers (`SparkyStereo*`): Daniel Ramos (Capitain Jack), GPL-2.0-or-later; `SparkyStereoStars` CC-BY-SA-4.0. The Welcome's `any-screen` picture: Daniel Ramos (Capitain Jack), GPL-2+ (sparky-stereo-welcome).
 - sView's demo pictures (`demo.jps`, `demo_robot.jps`): Kirill Gavrilov, sView, GPL-3.0+.
 - KDE's wallpapers in the strips, crops and the hard middle (each file's name says which): Mountain by Andy Betts, CC-BY-SA-4.0; EveningGlow by Ian Hex, LGPLv3; BytheWater by Maciej Wiklo, LGPLv3; Path, ColdRipple, summer_1am and OneStandsOut by Risto Saukonpää, LGPLv3; FallenLeaf by Martin Klapetek, LGPLv3; ColorfulCups by Dmitri Popov, LGPLv3.
-- The ten flat drawings (`daniel-*`): Daniel Campos Ramos.
+- The ten flat drawings (`guide-drawing-*`, and `cost-guide-drawing-01-*` resized from the first): the edition's own guide drawings, made for Sparky Stereo OS's Spirula Studio guide.
 - The two-camera renders (`pov-*`, `var-*`), the screenshots (`shot-*`), the banners, chart, timeline, blank and noise pictures and the red-cyan pictures: made for row 1311 with POV-Ray, the edition's own programs in a test session and the skill's scripts, GPL-2.0-or-later.
