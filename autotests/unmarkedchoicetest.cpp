@@ -26,10 +26,15 @@ using OutputMode = Stereo::OutputMode;
 namespace
 {
 QStringList messages;
-void keep(QtMsgType, const QMessageLogContext &context, const QString &message)
+QtMessageHandler shown = nullptr;
+// keeps the layer's lines for the counts below, and hands every line on to Qt's handler, so the test's output shows them
+void keep(QtMsgType type, const QMessageLogContext &context, const QString &message)
 {
     if (QLatin1String(context.category) == QLatin1String("org.sparky.stereo.picture")) {
         messages << message;
+    }
+    if (shown) {
+        shown(type, context, message);
     }
 }
 
@@ -98,7 +103,7 @@ private Q_SLOTS:
         QVERIFY(dir.isValid());
         qputenv("XDG_STATE_HOME", QFile::encodeName(dir.filePath(QStringLiteral("state"))));
         QLoggingCategory::setFilterRules(QStringLiteral("org.sparky.stereo.picture.debug=true"));
-        qInstallMessageHandler(keep);
+        shown = qInstallMessageHandler(keep);
         QVERIFY(!twoPictures().isNull());
     }
 
