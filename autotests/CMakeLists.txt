@@ -62,6 +62,13 @@ list(PREPEND _picture_plugins "${CMAKE_CURRENT_BINARY_DIR}/plugins")
 cmake_path(CONVERT "${_picture_plugins}" TO_NATIVE_PATH_LIST _picture_plugin_path)
 string(REPLACE ";" "\\;" _picture_plugin_path "${_picture_plugin_path}")
 set_tests_properties(picturetest PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_PLUGIN_PATH=${_picture_plugin_path}")
+# what a person sees of an unmarked wide picture (row 1311), through the public API only: the samples of row 1311's
+# sets with their kinds and verdicts (twopictures/README.md)
+add_executable(unmarkedwidetest unmarkedwidetest.cpp)
+target_link_libraries(unmarkedwidetest PRIVATE StereoLayer StereoPolicy Qt6::Test Qt6::Gui)
+target_compile_definitions(unmarkedwidetest PRIVATE TWOPICTURES_DIR="${CMAKE_CURRENT_SOURCE_DIR}/twopictures")
+add_test(NAME unmarkedwidetest COMMAND unmarkedwidetest)
+set_tests_properties(unmarkedwidetest PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 # the JXLStereo mark read by Picture::load() and loadPair(), and AnimatedPicture: one clock, both views from one frame
 foreach(_test jxlmarktest animatedpicturetest)
     add_executable(${_test} ${_test}.cpp)
