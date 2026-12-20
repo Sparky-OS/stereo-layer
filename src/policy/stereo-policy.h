@@ -331,8 +331,10 @@ STEREO_POLICY_EXPORT int stereo_policy_picture_pair_by_content(const unsigned ch
  * STEREO_POLICY_TWO_PICTURES_VIEW pixels wide (a narrower half as it is), as 8-bit RGB, three bytes a pixel, stride bytes a
  * row. The reduction is the caller's and must be one for every route a picture takes, so that a thumbnail and a viewer
  * get one answer: Stereo::Picture reduces the whole picture, an odd last column left out, to twice that width with Qt's
- * smooth scaling (QImage::scaled(), Qt::SmoothTransformation), from a decode of at least that size. This function never
- * reduces: a sample with a half wider than STEREO_POLICY_TWO_PICTURES_VIEW is refused.
+ * smooth scaling (QImage::scaled(), Qt::SmoothTransformation), from a decode of at least that size, a transparent pixel
+ * taken as it shows over black. This function never reduces: a sample with a half wider than
+ * STEREO_POLICY_TWO_PICTURES_VIEW is refused, and so is one taller than STEREO_POLICY_TWO_PICTURES_ROWS rows (twice a
+ * half's width: a picture in the shape of a pair, 2:1 or wider, gives at most a half's width).
  *
  * Each half of the sample is cut into blocks of 16 by 16 pixels; a block with structure along its rows (a standard
  * deviation of brightness, Rec. 601 weights, of at least 4 levels, and at least a quarter of its gradient energy across
@@ -357,6 +359,7 @@ STEREO_POLICY_EXPORT int stereo_policy_picture_pair_by_content(const unsigned ch
  * (autotests/twopictures).
  */
 #define STEREO_POLICY_TWO_PICTURES_VIEW 256
+#define STEREO_POLICY_TWO_PICTURES_ROWS (2 * STEREO_POLICY_TWO_PICTURES_VIEW)
 #define STEREO_POLICY_TWO_PICTURES_PERMILLE 250
 #define STEREO_POLICY_TWO_PICTURES_BLOCKS 12
 #define STEREO_POLICY_TWO_PICTURES_MATCH 0

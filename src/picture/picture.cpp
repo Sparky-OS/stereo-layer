@@ -151,15 +151,20 @@ struct Decision {
     Picture::AnaglyphColorPair anaglyph = Picture::AnaglyphColorPair::None;
     // Only the pixels can tell: anaglyph detection first, then the shape unless a panorama mark vetoes it.
     bool pixels = false;
+    // The halves are asked (row 1311) only of a file nothing speaks for: never of a file the person keeps a choice for
+    // (a swap or one eye is chosen by someone who sees a pair), nor of a .pns, which its name says is a pair. Those are
+    // decided by the colours and the shape alone, as before the halves were asked.
+    bool halves = false;
     bool panorama = false;
     // The file says nothing of itself: no mark, no format that is one (JPS, MPO, the .pns name), no second picture. A
     // packing the person gives such a file has no size (row 747).
     bool unmarked = false;
 };
 
-// What the file's marks, its format and the user's choice say, before any pixel is read.
+// What the file's marks, its format and the user's choice say, before any pixel is read. kept: the person keeps a choice
+// for this file that is not a packing (a swap of the eyes, or one eye shown).
 Decision decide(const QString &fileMetadata, const QByteArray &format, const QByteArray &header, bool second, const Picture::Options &options,
-    bool overMark = false)
+    bool overMark = false, bool kept = false)
 {
     Decision result;
     const bool drawing = format == "svg" || format == "svgz";
@@ -214,6 +219,7 @@ Decision decide(const QString &fileMetadata, const QByteArray &format, const QBy
         // reader of libstereo-policy goes here), then the pixels: a shape that may be a pair, and halves that are
         // views of one scene (fromImages()).
         result.pixels = true;
+        result.halves = !kept && format != "pns";
         result.panorama = hasEquirectangularPanoramaMark(header);
     }
     return result;
@@ -273,6 +279,21 @@ void logPixels(const QSize &size, bool panorama, bool shape, const TwoPictures &
     }
 }
 
+// The decision of an unmarked picture whose halves are not asked (Decision::halves), or could not be compared because the
+// whole picture could not be decoded (why): the colours and the shape alone, said with the reason.
+void logNotAsked(const QSize &size, bool panorama, bool shape, Picture::AnaglyphColorPair anaglyph, const QString &why)
+{
+    if (!qLcPicture().isDebugEnabled() || size.height() <= 0) {
+        return;
+    }
+    if (anaglyph != Picture::AnaglyphColorPair::None || !shape) {
+        logPixels(size, panorama, false, TwoPictures(), anaglyph);
+        return;
+    }
+    const QString ratio = QString::number(double(size.width()) / size.height(), 'f', 3) + QStringLiteral(":1");
+    qCDebug(qLcPicture).noquote() << "unmarked picture" << size << ratio << why;
+}
+
 // The width at which the halves of a picture are compared (Picture::pairByContent()).
 constexpr int pairSampleWidth = 384;
 
@@ -283,6 +304,10 @@ Picture unpackWithDepth(const QImage &image, Picture::Layout layout, Picture::Ey
 struct FileFacts {
     int views = STEREO_POLICY_VIEWS_GUESSED;
     QSize frame;
+    // the person keeps a swap of the eyes or one eye for the file (its stored entry, or the older swap attribute)
+    bool kept = false;
+    // why the halves of the whole picture could not be compared (it could not be decoded whole), empty when they could
+    QString notCompared;
 };
 
 Picture fromImagesComparing(const QImage &image, const QImage &second, const QString &metadata, const QByteArray &format, const QByteArray &header,
@@ -375,7 +400,11 @@ Picture::Options withFileChoice(const QString &path, const Picture::Options &cal
     }
     Picture::Options options = caller;
     const Picture::Options stored = storedChoice(path);
-    options.swapEyes = (caller.swapEyes != stored.swapEyes) != Picture::userSwapEyes(path);
+    const bool swapKept = Picture::userSwapEyes(path);
+    options.swapEyes = (caller.swapEyes != stored.swapEyes) != swapKept;
+    if (facts) {
+        facts->kept = stored.swapEyes || swapKept || stored.view == Picture::View::LeftOnly || stored.view == Picture::View::RightOnly;
+    }
     if (caller.inputLayout == Picture::Layout::None && caller.anaglyph == Picture::AnaglyphColorPair::None
         && (stored.inputLayout != Picture::Layout::None || stored.anaglyph != Picture::AnaglyphColorPair::None)) {
         options.inputLayout = stored.inputLayout;
@@ -617,8 +646,10 @@ Picture Picture::loadPair(
     }
     const int imageCount = reader.imageCount();
     const bool multiView = hasSecondImage(imageCount, format, metadata);
-    const QSize size = reader.size();
-    const Decision decision = decide(metadata, format, header, multiView, options, overMark);
+    // the shape is judged as the picture is shown: a JPEG XL turned by its orientation is read turned (above), so its
+    // size here is the turned one, as load() judges it on the picture it decoded (row 1311)
+    const QSize size = format == "jxl" ? presentedSize(reader) : reader.size();
+    const Decision decision = decide(metadata, format, header, multiView, options, overMark, facts.kept);
     if (decision.pixels ? decision.panorama || (size.isValid() && !pairByShape(size)) : decision.packing == Layout::None) {
         if (decision.pixels) {
             logShape(size, false, decision.panorama);
@@ -631,9 +662,9 @@ Picture Picture::loadPair(
     // decode (twoPicturesSample()), and a smaller decode (JPEG's scaled decoding) would make another sample, whose verdict
     // could differ from the viewer's (row 1311).
     const QSize limit = bound * 2;
-    const bool ownSize = decision.packing == Layout::Rows || decision.packing == Layout::Columns || decision.packing == Layout::Checkerboard
-        || decision.packing == Layout::SideBySideQuincunx || decision.pixels;
-    const auto read = [&reader, &limit, ownSize](const QSize &size) {
+    bool ownSize = decision.packing == Layout::Rows || decision.packing == Layout::Columns || decision.packing == Layout::Checkerboard
+        || decision.packing == Layout::SideBySideQuincunx || decision.halves;
+    const auto read = [&reader, &limit, &ownSize](const QSize &size) {
         if (!ownSize && size.isValid() && reader.supportsOption(QImageIOHandler::ScaledSize)
             && (size.width() > limit.width() || size.height() > limit.height() || reader.format() == "svg" || reader.format() == "svgz")) {
             QSize scaled = size.scaled(limit, Qt::KeepAspectRatio);
@@ -643,6 +674,18 @@ Picture Picture::loadPair(
         return reader.read();
     };
     QImage image = read(size);
+    if (image.isNull() && decision.halves) {
+        // The whole picture could not be decoded for its halves (Qt's allocation limit, a damaged file): the shape decides,
+        // from the smaller decode a thumbnail made before row 1311, and the log says why; never a flat picture without a word.
+        facts.notCompared = reader.errorString();
+        ownSize = false;
+        file.seek(0);
+        reader.setDevice(&file);
+        image = read(size);
+    }
+    if (image.isNull() && decision.pixels) {
+        qCDebug(qLcPicture).noquote() << "unmarked picture" << size << "could not be decoded:" << reader.errorString();
+    }
     const QImage shown = image;
     if (metadata.isEmpty()) {
         metadata = image.text(QStringLiteral("Stereo3DLayout"));
@@ -722,8 +765,23 @@ Picture fromImagesComparing(const QImage &input, const QImage &second, const QSt
     if (image.isNull() || options.view == View::Mono) {
         return result;
     }
-    Decision decision = decide(metadata, format, header, !second.isNull(), options, overMark);
-    if (decision.pixels) {
+    Decision decision = decide(metadata, format, header, !second.isNull(), options, overMark, facts.kept);
+    if (decision.pixels && (!decision.halves || !facts.notCompared.isEmpty())) {
+        // The halves not asked (a choice kept, the .pns name) or not comparable (no whole decode): the colours, then the
+        // shape, as before row 1311.
+        const bool shape = !decision.panorama && pairByShape(image.size());
+        decision.anaglyph = Picture::detectAnaglyph(image);
+        if (decision.anaglyph != AnaglyphColorPair::None) {
+            decision.source = Source::Detection;
+        } else if (shape) {
+            decision.packing = Layout::SideBySide;
+            decision.source = Source::Shape;
+        }
+        const QString why = !decision.halves ? (format == "pns" ? QStringLiteral("is a side by side pair by its shape (its .pns name says a pair: the halves are not asked)")
+                                                                : QStringLiteral("is a side by side pair by its shape (a choice is kept for the file: the halves are not asked)"))
+                                             : QStringLiteral("pair by shape: the halves were not compared (the whole picture could not be decoded: %1)").arg(facts.notCompared);
+        logNotAsked(image.size(), decision.panorama, shape, decision.anaglyph, why);
+    } else if (decision.pixels) {
         // The shape, then the halves (twoPictures(), row 1311): halves that match are views of one scene, a pair, and the
         // colour test does not overrule them (row 1314: real pairs were taken for red-cyan pictures). Where the halves are
         // two pictures, or too little to compare, or the shape is not a pair's, the colour test runs first, as before.

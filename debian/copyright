@@ -35,3 +35,128 @@ Files: autotests/mvhevc/*
 Copyright: 2026 Daniel Campos Ramos
 License: CC0-1.0
  Synthetic labelled test media dedicated to the public domain.
+
+Files: autotests/twopictures/samples/*
+Copyright: 2026 Daniel Campos Ramos <Capitain_Jack@yahoo.com>
+License: GPL-2+
+Comment: The samples of row 1311's sets (autotests/twopictures/README.md), each reduced to 512 pixels wide.
+ The stanzas below name the samples made from other people's pictures; each sample has a REUSE sidecar
+ (NAME.png.license) with its holders and licence, written by fixture-licences.py of skill stereo-pictures.
+
+Files: autotests/twopictures/samples/*Robbie-Sproule*
+Copyright: Robbie Sproule
+License: CC-BY-2.0
+Comment: His bark and ground stereo photographs on Wikimedia Commons, as lane 473y's file names and the
+ edition's ATTRIBUTIONS.md name them.
+
+Files: autotests/twopictures/samples/*473y-22-* autotests/twopictures/samples/*473y-24-*
+Copyright: Robbie Sproule
+ 2026 Daniel Campos Ramos <Capitain_Jack@yahoo.com>
+License: CC-BY-2.0 and GPL-2+
+Comment: His photograph beside the edition's procedural texture of the same surface.
+
+Files: autotests/twopictures/samples/*-LGPL-3-*
+Copyright: Ian Hex
+ Maciej Wiklo
+ Risto Saukonpää
+ Martin Klapetek
+ Dmitri Popov
+License: LGPL-3
+Comment: KDE's wallpapers EveningGlow, BytheWater, Path, ColdRipple, summer_1am, OneStandsOut, FallenLeaf
+ and ColorfulCups (plasma-workspace-wallpapers): each file's name says which, with its author; authors and
+ licence (LGPLv3) as each wallpaper's metadata.json gives them.
+
+Files: autotests/twopictures/samples/*panorama-crop-3.5to1-Mountain-*
+Copyright: Andy Betts
+License: CC-BY-SA-4.0
+Comment: KDE's wallpaper Mountain, as its metadata.json gives author and licence.
+
+Files: autotests/twopictures/samples/*slide-two-photographs-with-captions-*
+Copyright: Andy Betts
+ Maciej Wiklo
+License: CC-BY-SA-4.0 and LGPL-3
+Comment: KDE's wallpapers Mountain (CC-BY-SA-4.0) and BytheWater (LGPLv3) on one slide.
+
+Files: autotests/twopictures/samples/*SparkyStereo*
+Copyright: 2026 Daniel Ramos (Capitain Jack)
+License: GPL-2+
+Comment: The edition's stereo wallpapers (sparkyos-artwork) with their marks stripped. As that package's
+ copyright file says: the Marble pictures show NASA's Blue Marble Next Generation imagery (public domain),
+ and the Avogadro pictures use Avogadro's molecule coordinates (2016 Geoffrey Hutchison, University of
+ Pittsburgh, BSD-3-Clause).
+
+Files: autotests/twopictures/samples/*SparkyStereoStars*
+Copyright: 2026 Daniel Ramos (Capitain Jack)
+ David Nash / Astronexus (HYG Database v4.1)
+License: CC-BY-SA-4.0
+
+Files: autotests/twopictures/samples/*sparky-stereo-welcome-any-screen*
+Copyright: 2018-2026 Daniel Ramos (Capitain Jack)
+License: GPL-2+
+Comment: The picture of sparky-stereo-welcome, its mark stripped.
+
+Files: autotests/twopictures/samples/*sView-demo*
+Copyright: 2008-2026 Kirill Gavrilov <kirill@sview.ru>
+License: GPL-3+
+Comment: sView's demo pictures (demo.jps, demo_robot.jps), their marks stripped.
+
+Files: autotests/twopictures/samples/*guide-drawing*
+Copyright: 2026 Sparky Stereo OS
+License: CC-BY-4.0
+Comment: The edition's own guide drawings, made for its Spirula Studio guide. As the README of
+ Sparky-OS/sparky-stereo-os says of the edition's documents: "The documents are licensed under the Creative
+ Commons Attribution 4.0 International licence (CC BY 4.0): share and adapt them, giving credit to Sparky
+ Stereo OS."
+
+Files: autotests/twopictures/samples/*shot-*
+Copyright: 2026 Daniel Campos Ramos <Capitain_Jack@yahoo.com>
+ The KDE Visual Design Group and the Breeze authors
+License: GPL-2+ and LGPL-3+
+Comment: Screenshots of the edition's KDE session in its proof rig: KDE's Breeze theme and icons
+ (LGPL-3+), and in the applications view each application's own icon, under its program's licence.
+
+Files: autotests/twopictures/samples/*shot-desktop-* autotests/twopictures/samples/*shot-twodesk-*
+Copyright: 2026 Daniel Campos Ramos <Capitain_Jack@yahoo.com>
+ The KDE Visual Design Group and the Breeze authors
+ Krystian Zajdel
+License: GPL-2+ and LGPL-3+ and CC-BY-SA-4.0
+Comment: The desktop shows Plasma's wallpaper Waterfall by Krystian Zajdel, CC-BY-SA-4.0 as its
+ metadata.json says.
+
+Files: autotests/twopictures/samples/*shot-pictures-*
+Copyright: 2026 Daniel Campos Ramos <Capitain_Jack@yahoo.com>
+ The KDE Visual Design Group and the Breeze authors
+ 2026 Sparky Stereo OS
+ Andy Betts
+ Ian Hex
+ Maciej Wiklo
+ Risto Saukonpää
+ Martin Klapetek
+License: GPL-2+ and LGPL-3+ and CC-BY-4.0 and CC-BY-SA-4.0 and LGPL-3
+Comment: The file manager's previews of the flat set: the guide drawings and KDE's wallpapers above.
+
+License: CC-BY-2.0
+ Creative Commons Attribution 2.0 Generic: https://creativecommons.org/licenses/by/2.0/legalcode
+
+License: CC-BY-4.0
+ On Debian systems the complete text is in /usr/share/common-licenses/CC-BY-4.0.
+
+License: CC-BY-SA-4.0
+ On Debian systems the complete text is in /usr/share/common-licenses/CC-BY-SA-4.0.
+
+License: LGPL-3
+ On Debian systems the complete text is in /usr/share/common-licenses/LGPL-3.
+
+License: LGPL-3+
+ This library is free software; you can redistribute it and/or modify it under the terms of the GNU Lesser
+ General Public License as published by the Free Software Foundation; either version 3 of the License, or (at
+ your option) any later version.
+ .
+ On Debian systems the complete text is in /usr/share/common-licenses/LGPL-3.
+
+License: GPL-3+
+ This program is free software: you can redistribute it and/or modify it under the terms of the GNU General
+ Public License as published by the Free Software Foundation, either version 3 of the License, or (at your
+ option) any later version.
+ .
+ On Debian systems the complete text is in /usr/share/common-licenses/GPL-3.

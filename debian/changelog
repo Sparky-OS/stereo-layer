@@ -6,7 +6,14 @@ stereo-layer (1.26.0-1) unstable; urgency=medium
     screenshot of that shape is no longer cut in two (row 1311). Every
     doubt stays a pair: halves that match, and halves with too little to
     compare (a textureless pair, a nearly empty picture, a file manager's
-    icon grid). A marked file and a file with a choice are never tested.
+    icon grid). A marked file and a file with a choice are never tested:
+    a file the person keeps a swap or one eye for, and a .pns, are decided
+    by their colours and shape alone, as before, with the choice applied.
+  * A picture that cannot be decoded whole for its halves (Qt's allocation
+    limit, a damaged file) is a pair by its shape from the smaller decode,
+    and the log says the halves were not compared and why.
+  * A JPEG XL turned by its orientation is judged on the shape it is shown
+    at by the thumbnail too, as by the viewer.
   * New in libstereo-policy1: stereo_policy_picture_two_pictures(), which
     takes the sample of a picture (both halves, each 256 pixels wide) and
     never reduces by itself. Stereo::Picture makes the sample one way for
@@ -19,9 +26,11 @@ stereo-layer (1.26.0-1) unstable; urgency=medium
   * Each decision is told in the log category org.sparky.stereo.picture,
     with its verdict in words, its figure and the counts behind it.
   * The layer's tests carry the samples of row 1311's sets with their
-    verdicts and figures (autotests/twopictures).
+    verdicts and figures (autotests/twopictures), each with its licence
+    (debian/copyright and a REUSE sidecar); a transparent pixel is taken
+    as it shows over black, scaled or not.
 
- -- Daniel Ramos (Capitain Jack) <Capitain_Jack@yahoo.com>  Sun, 20 Dec 2026 02:41:55 +0000
+ -- Daniel Ramos (Capitain Jack) <Capitain_Jack@yahoo.com>  Sun, 20 Dec 2026 04:06:07 +0000
 
 stereo-layer (1.25.0-1) unstable; urgency=medium
 

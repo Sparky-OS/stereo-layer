@@ -122,7 +122,6 @@ two-copies-of-one-photograph-Path-by-Risto-Saukonpaa-LGPL-3-2560x960	middle	matc
 473y-23-ground-real-photograph-Robbie-Sproule-CC-BY-2.0-side-by-side-3840x1080	pair	match	63	1	64	0	0.016	3840x1080
 473y-24-ground-real-photograph-beside-procedural-coast-side-by-side-3840x1080	pair	match	125	6	126	0	0.048	3840x1080
 473y-33-scene-3D-procedural-stereo-textures-relief-sunk-side-by-side-3840x1080	pair	match	93	1	90	4	0.044	3840x1080
-473y-34-scene-3D-photographs-as-plain-textures-no-relief-side-by-side-3840x1080	pair	match	76	2	70	2	0.029	3840x1080
 473y-35-scene-POPPED-control-wrong-on-purpose-side-by-side-3840x1080	pair	match	90	0	85	3	0.035	3840x1080
 cost-real-pair-bark-Robbie-Sproule-CC-BY-2.0-12000x4000	pair	match	60	9	60	5	0.150	12000x4000
 cost-real-pair-bark-Robbie-Sproule-CC-BY-2.0-3840x1080	pair	match	48	6	48	6	0.125	3840x1080
@@ -138,7 +137,6 @@ pairs--473y-22-bark-real-photograph-beside-procedural-side-by-side-3840x1080-q90
 pairs--473y-23-ground-real-photograph-Robbie-Sproule-CC-BY-2.0-side-by-side-3840x1080-q90	pair	match	63	1	64	0	0.016	3840x1080
 pairs--473y-24-ground-real-photograph-beside-procedural-coast-side-by-side-3840x1080-q90	pair	match	125	6	126	0	0.048	3840x1080
 pairs--473y-33-scene-3D-procedural-stereo-textures-relief-sunk-side-by-side-3840x1080-q90	pair	match	93	1	90	4	0.044	3840x1080
-pairs--473y-34-scene-3D-photographs-as-plain-textures-no-relief-side-by-side-3840x1080-q90	pair	match	76	2	70	2	0.029	3840x1080
 pairs--473y-35-scene-POPPED-control-wrong-on-purpose-side-by-side-3840x1080-q90	pair	match	91	0	85	3	0.035	3840x1080
 pairs--SparkyStereoAvogadroCaffeine-7680x2160-mark-stripped-q90	pair	too-little	10	0	10	0	0.000	7680x2160
 pairs--SparkyStereoAvogadroGlucose-7680x2160-mark-stripped-q90	pair	match	12	0	12	0	0.000	7680x2160

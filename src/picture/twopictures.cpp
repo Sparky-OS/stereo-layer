@@ -4,6 +4,8 @@
 #include "twopictures_p.h"
 #include "stereo-policy.h"
 
+#include <QPainter>
+
 #include <algorithm>
 
 namespace Stereo
@@ -57,6 +59,19 @@ QImage twoPicturesSample(const QImage &picture)
         const int width = STEREO_POLICY_TWO_PICTURES_VIEW;
         const int height = std::max(1, qRound(double(picture.height()) * width / half));
         even = even.scaled(2 * width, height, Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
+    }
+    if (even.hasAlphaChannel()) {
+        // A transparent pixel has no colour of its own (what is stored there is the writer's leftover, unseen), so the
+        // sample takes each pixel as it shows over black, its colour times its opacity, after the scaling (which mixes
+        // neighbours by their opacity): the scaled and the unscaled picture give a transparent pixel the same colour, and
+        // two halves whose transparent parts hold different leftovers are compared by what shows. Without this both
+        // branches kept the leftovers (measured, row 1311).
+        QImage over(even.size(), QImage::Format_RGB32);
+        over.fill(Qt::black);
+        QPainter painter(&over);
+        painter.drawImage(0, 0, even);
+        painter.end();
+        even = over;
     }
     return even.convertToFormat(QImage::Format_RGB888);
 }

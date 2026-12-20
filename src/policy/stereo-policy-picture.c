@@ -299,7 +299,9 @@ int stereo_policy_picture_two_pictures(const unsigned char *rgb, int width, int 
     if (figures)
         figures[0] = figures[1] = figures[2] = figures[3] = 0;
     /* the sample, never the picture: this function does not reduce (the header says why) */
-    if (!rgb || width < 2 || height < 1 || stride < width * 3 || width / 2 > STEREO_POLICY_TWO_PICTURES_VIEW)
+    /* the width and the height are bounded first, so the stride's product and the planes' size cannot overflow */
+    if (!rgb || width < 2 || width / 2 > STEREO_POLICY_TWO_PICTURES_VIEW || height < 1 || height > STEREO_POLICY_TWO_PICTURES_ROWS
+        || stride < width * 3)
         return -1;
     const int vw = width / 2, vh = height;
     const long n = (long)vw * vh;

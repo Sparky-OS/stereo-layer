@@ -12,8 +12,39 @@
 
 #include <QFile>
 #include <QImage>
+#include <QPainter>
 #include <QSet>
 #include <QTest>
+
+#include <algorithm>
+#include <cmath>
+
+namespace
+{
+// The figure within one block: a count may move by one where another compiler or processor rounds the correlations
+// another way (they are sums of floats), and that moves no verdict the manifest keeps (verdicts() checks those). The
+// tolerance is one block of the direction that sets the figure, 1/N for N blocks with structure, never less than 0.005.
+double tolerance(const QList<int> &figures)
+{
+    double step = 0;
+    for (int k = 0; k < 4; k += 2) {
+        if (figures[k] >= STEREO_POLICY_TWO_PICTURES_BLOCKS) {
+            step = std::max(step, 1.0 / figures[k]);
+        }
+    }
+    return std::max(step, 0.005);
+}
+double figureOf(const QList<int> &figures)
+{
+    double share = 0;
+    for (int k = 0; k < 4; k += 2) {
+        if (figures[k] >= STEREO_POLICY_TWO_PICTURES_BLOCKS) {
+            share = std::max(share, double(figures[k + 1]) / figures[k]);
+        }
+    }
+    return share;
+}
+}
 
 class TwoPicturesTest : public QObject
 {
@@ -110,10 +141,134 @@ private Q_SLOTS:
     void figures()
     {
         QFETCH(QString, name);
+        QFETCH(QString, verdict);
         QFETCH(QList<int>, figures);
         const Stereo::TwoPictures halves = Stereo::twoPicturesOfSample(sample(name));
-        const QList<int> got{ halves.figures[0], halves.figures[1], halves.figures[2], halves.figures[3] };
-        QCOMPARE(got, figures);
+        QCOMPARE(words(halves.verdict), verdict);
+        const double kept = figureOf(figures);
+        QVERIFY2(std::abs(halves.figure() - kept) <= tolerance(figures),
+            qPrintable(name + QStringLiteral(": figure %1 where the manifest keeps %2 (tolerance %3), ").arg(halves.figure()).arg(kept).arg(tolerance(figures))
+                + halves.counts()));
+    }
+    // The reduction from the whole picture: pictures made here at full size (each fixture enlarged three times, and a
+    // pair made of one random scene seen from two places) go through the sample maker's scaled branch, as a decode of the
+    // whole file does, and keep the verdict; a change of Qt's smooth scaling or of the sample's arithmetic that moves one
+    // fails here by the picture's name.
+    void reduction_data()
+    {
+        QTest::addColumn<QString>("name");
+        QTest::addColumn<QString>("verdict");
+        QTest::addColumn<QList<int>>("figures");
+        for (const Row &row : manifest()) {
+            static const QStringList chosen{ QStringLiteral("guide-drawing-01-workflow-six-steps-white"), QStringLiteral("banner-web-page-header-2400x800"),
+                QStringLiteral("timeline-3200x1000"), QStringLiteral("473y-21-bark-real-photograph-Robbie-Sproule-CC-BY-2.0-side-by-side-3840x1080"),
+                QStringLiteral("pov-city-facades-windows-3840x1080"), QStringLiteral("blank-white-3000x1000") };
+            if (chosen.contains(row.name)) {
+                QTest::newRow(qPrintable(row.name)) << row.name << row.verdict
+                                                    << QList<int>{ row.figures[0], row.figures[1], row.figures[2], row.figures[3] };
+            }
+        }
+    }
+    void reduction()
+    {
+        QFETCH(QString, name);
+        QFETCH(QString, verdict);
+        QFETCH(QList<int>, figures);
+        const QImage small = sample(name);
+        const QImage whole = small.scaled(small.size() * 3, Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
+        QVERIFY(whole.width() / 2 > STEREO_POLICY_TWO_PICTURES_VIEW);
+        const QImage reduced = Stereo::twoPicturesSample(whole);
+        QCOMPARE(reduced.width(), 2 * STEREO_POLICY_TWO_PICTURES_VIEW);
+        const Stereo::TwoPictures halves = Stereo::twoPicturesOfSample(reduced);
+        QCOMPARE(words(halves.verdict), verdict);
+        QVERIFY2(std::abs(halves.figure() - figureOf(figures)) <= 0.05,
+            qPrintable(name + QStringLiteral(": figure %1 at full size, %2 kept").arg(halves.figure()).arg(figureOf(figures))));
+    }
+    void reductionOfAScene()
+    {
+        // one scene of random blobs, seen from two places 24 pixels apart (a pair at 3000x1000), and two different scenes
+        // side by side (two pictures)
+        const auto scene = [](quint32 seed, int width, int height) {
+            QImage image(width, height, QImage::Format_RGB32);
+            image.fill(Qt::white);
+            QPainter painter(&image);
+            painter.setRenderHint(QPainter::Antialiasing);
+            quint32 state = seed;
+            const auto next = [&state]() {
+                state = state * 1664525u + 1013904223u;
+                return state >> 8;
+            };
+            for (int k = 0; k < 900; ++k) {
+                painter.setBrush(QColor::fromRgb(next() & 0xffffff));
+                painter.setPen(Qt::NoPen);
+                const int r = 8 + int(next() % 40);
+                painter.drawEllipse(QPoint(int(next() % width), int(next() % height)), r, r);
+            }
+            return image;
+        };
+        const QImage world = scene(1311, 1524, 1000);
+        QImage pair(3000, 1000, QImage::Format_RGB32);
+        QImage two(3000, 1000, QImage::Format_RGB32);
+        {
+            QPainter painter(&pair);
+            painter.drawImage(0, 0, world, 0, 0, 1500, 1000);
+            painter.drawImage(1500, 0, world, 24, 0, 1500, 1000);
+        }
+        {
+            QPainter painter(&two);
+            painter.drawImage(0, 0, world, 0, 0, 1500, 1000);
+            painter.drawImage(1500, 0, scene(1314, 1500, 1000));
+        }
+        const Stereo::TwoPictures matched = Stereo::twoPictures(pair);
+        QVERIFY2(matched.verdict == STEREO_POLICY_TWO_PICTURES_MATCH, qPrintable(matched.counts()));
+        const Stereo::TwoPictures apart = Stereo::twoPictures(two);
+        QVERIFY2(apart.verdict == STEREO_POLICY_TWO_PICTURES_TWO, qPrintable(apart.counts()));
+    }
+    // A transparent pixel is taken as it shows over black, in the scaled branch and in the unscaled one: two halves whose
+    // transparent parts hold different leftover colours (the drawing's white made transparent, red under the left half's,
+    // green under the right's) give the sample of the same picture whose transparent parts are black.
+    void transparency_data()
+    {
+        QTest::addColumn<int>("factor");
+        QTest::newRow("unscaled (halves of 256 pixels)") << 1;
+        QTest::newRow("scaled (halves of 768 pixels)") << 3;
+    }
+    void transparency()
+    {
+        QFETCH(int, factor);
+        const QImage drawing = sample(QStringLiteral("guide-drawing-01-workflow-six-steps-white")).convertToFormat(QImage::Format_ARGB32);
+        const QImage base = drawing.scaled(drawing.size() * factor, Qt::IgnoreAspectRatio, Qt::SmoothTransformation).convertToFormat(QImage::Format_ARGB32);
+        QImage leftovers = base;
+        QImage black = base;
+        for (int y = 0; y < base.height(); ++y) {
+            QRgb *a = reinterpret_cast<QRgb *>(leftovers.scanLine(y));
+            QRgb *b = reinterpret_cast<QRgb *>(black.scanLine(y));
+            for (int x = 0; x < base.width(); ++x) {
+                if (qRed(a[x]) > 240 && qGreen(a[x]) > 240 && qBlue(a[x]) > 240) {
+                    a[x] = x < base.width() / 2 ? qRgba(255, 0, 0, 0) : qRgba(0, 255, 0, 0);
+                    b[x] = qRgb(0, 0, 0);
+                }
+            }
+        }
+        QCOMPARE(Stereo::twoPicturesSample(leftovers), Stereo::twoPicturesSample(black));
+    }
+    // The function's own checks come before any product of them: a width beyond its bound is refused before the stride is
+    // multiplied (an int product that would overflow), and a sample taller than STEREO_POLICY_TWO_PICTURES_ROWS is refused
+    // before the planes are sized.
+    void refusesAWidthBeforeItsStride()
+    {
+        const unsigned char pixel[3] = { 0, 0, 0 };
+        QCOMPARE(stereo_policy_picture_two_pictures(pixel, 0x40000000, 1, 3, nullptr), -1);
+    }
+    void refusesATallSample()
+    {
+        QImage tall(64, STEREO_POLICY_TWO_PICTURES_ROWS + 1, QImage::Format_RGB888);
+        tall.fill(Qt::gray);
+        QCOMPARE(stereo_policy_picture_two_pictures(tall.constBits(), tall.width(), tall.height(), int(tall.bytesPerLine()), nullptr), -1);
+        QImage tallest(64, STEREO_POLICY_TWO_PICTURES_ROWS, QImage::Format_RGB888);
+        tallest.fill(Qt::gray);
+        QCOMPARE(stereo_policy_picture_two_pictures(tallest.constBits(), tallest.width(), tallest.height(), int(tallest.bytesPerLine()), nullptr),
+            STEREO_POLICY_TWO_PICTURES_TOO_LITTLE);
     }
     // a sample is its own sample: the layer reducing a fixture again changes no pixel, so a program that hands the layer a
     // picture of that size gets the verdict kept here
