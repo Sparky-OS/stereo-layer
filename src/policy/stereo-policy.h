@@ -332,7 +332,8 @@ STEREO_POLICY_EXPORT int stereo_policy_picture_pair_by_content(const unsigned ch
  * row. The reduction is the caller's and must be one for every route a picture takes, so that a thumbnail and a viewer
  * get one answer: Stereo::Picture reduces the whole picture, an odd last column left out, to twice that width with Qt's
  * smooth scaling (QImage::scaled(), Qt::SmoothTransformation), from a decode of at least that size, a transparent pixel
- * taken as it shows over black. This function never reduces: a sample with a half wider than
+ * taken as it shows over mid grey (128, 128, 128; over black a black drawing on a transparent background kept no edge).
+ * This function never reduces: a sample with a half wider than
  * STEREO_POLICY_TWO_PICTURES_VIEW is refused, and so is one taller than STEREO_POLICY_TWO_PICTURES_ROWS rows (twice a
  * half's width: a picture in the shape of a pair, 2:1 or wider, gives at most a half's width).
  *

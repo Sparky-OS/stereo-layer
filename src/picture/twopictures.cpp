@@ -62,12 +62,14 @@ QImage twoPicturesSample(const QImage &picture)
     }
     if (even.hasAlphaChannel()) {
         // A transparent pixel has no colour of its own (what is stored there is the writer's leftover, unseen), so the
-        // sample takes each pixel as it shows over black, its colour times its opacity, after the scaling (which mixes
-        // neighbours by their opacity): the scaled and the unscaled picture give a transparent pixel the same colour, and
-        // two halves whose transparent parts hold different leftovers are compared by what shows. Without this both
-        // branches kept the leftovers (measured, row 1311).
+        // sample takes each pixel as it shows over one ground, after the scaling (which mixes neighbours by their
+        // opacity): the scaled and the unscaled picture give a transparent pixel the same colour, and two halves whose
+        // transparent parts hold different leftovers are compared by what shows. Without this both branches kept the
+        // leftovers (measured, row 1311). The ground is mid grey (128, 128, 128), not black: over black a black drawing
+        // on a transparent background had no edge left to compare and stayed a pair (12 of 12 such files, measured at
+        // review, row 1316), while ink darker or lighter than mid grey keeps its edges over it.
         QImage over(even.size(), QImage::Format_RGB32);
-        over.fill(Qt::black);
+        over.fill(QColor(128, 128, 128));
         QPainter painter(&over);
         painter.drawImage(0, 0, even);
         painter.end();

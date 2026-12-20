@@ -75,10 +75,11 @@ target_link_libraries(unmarkedwidetest PRIVATE StereoLayer StereoPolicy Qt6::Tes
 target_compile_definitions(unmarkedwidetest PRIVATE TWOPICTURES_DIR="${CMAKE_CURRENT_SOURCE_DIR}/twopictures")
 add_test(NAME unmarkedwidetest COMMAND unmarkedwidetest)
 set_tests_properties(twopicturestest unmarkedwidetest PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
-# what the halves' question never touches (a kept swap or eye, the .pns name), a picture not decoded whole and a turned JPEG
-# XL, through the public API only (it runs on a layer that asks every file too); the JPEG XL plugin from the system
+# what the halves' question never touches (a kept swap or eye, the .pns name), a picture not decoded whole, a turned JPEG
+# XL or JPEG, ink on a transparent background and the files offered the input menu by their shape, through the public API
+# only (it runs on a layer that asks every file too); the JPEG XL plugin from the system
 add_executable(unmarkedchoicetest unmarkedchoicetest.cpp)
-target_link_libraries(unmarkedchoicetest PRIVATE StereoLayer Qt6::Test Qt6::Gui)
+target_link_libraries(unmarkedchoicetest PRIVATE StereoLayer Qt6::Test Qt6::Gui ZLIB::ZLIB)
 target_compile_definitions(unmarkedchoicetest PRIVATE TWOPICTURES_DIR="${CMAKE_CURRENT_SOURCE_DIR}/twopictures")
 add_test(NAME unmarkedchoicetest COMMAND unmarkedchoicetest)
 set_tests_properties(unmarkedchoicetest PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_PLUGIN_PATH=${_picture_plugin_path}")

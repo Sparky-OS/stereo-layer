@@ -28,7 +28,7 @@ struct TwoPictures {
 
 // The sample of a picture: an odd last column left out, the whole picture reduced to twice
 // STEREO_POLICY_TWO_PICTURES_VIEW pixels wide (each half at that width, its height in proportion) with Qt's smooth scaling,
-// as 8-bit RGB; a picture whose halves are no wider is taken as it is.
+// a picture with transparency drawn over mid grey, as 8-bit RGB; a picture whose halves are no wider is taken as it is.
 QImage twoPicturesSample(const QImage &picture);
 
 // The verdict for a picture, through its sample.

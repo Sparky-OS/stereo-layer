@@ -18,6 +18,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
 
 namespace
 {
@@ -224,9 +225,13 @@ private Q_SLOTS:
         const Stereo::TwoPictures apart = Stereo::twoPictures(two);
         QVERIFY2(apart.verdict == STEREO_POLICY_TWO_PICTURES_TWO, qPrintable(apart.counts()));
     }
-    // A transparent pixel is taken as it shows over black, in the scaled branch and in the unscaled one: two halves whose
-    // transparent parts hold different leftover colours (the drawing's white made transparent, red under the left half's,
-    // green under the right's) give the sample of the same picture whose transparent parts are black.
+    // A transparent pixel is taken as it shows over mid grey (row 1316), in the scaled branch and in the unscaled one: what a
+    // writer left under its transparent pixels never counts. Two halves whose transparent parts hold leftover colours (the
+    // drawing's white made transparent, red under the left half's, green under the right's) give exactly the sample of the
+    // same picture with other leftovers (blue and white), and, within one level of a channel, the sample of the picture
+    // whose transparent parts are mid grey: the scaled branch mixes neighbours by their opacity first and lays the result on
+    // the ground after, so its rounding differs from mixing opaque grey by at most one (none over black, where a transparent
+    // pixel adds nothing). Unscaled, the grey picture's sample is the same to the level.
     void transparency_data()
     {
         QTest::addColumn<int>("factor");
@@ -239,18 +244,83 @@ private Q_SLOTS:
         const QImage drawing = sample(QStringLiteral("guide-drawing-01-workflow-six-steps-white")).convertToFormat(QImage::Format_ARGB32);
         const QImage base = drawing.scaled(drawing.size() * factor, Qt::IgnoreAspectRatio, Qt::SmoothTransformation).convertToFormat(QImage::Format_ARGB32);
         QImage leftovers = base;
-        QImage black = base;
+        QImage others = base;
+        QImage grey = base;
         for (int y = 0; y < base.height(); ++y) {
             QRgb *a = reinterpret_cast<QRgb *>(leftovers.scanLine(y));
-            QRgb *b = reinterpret_cast<QRgb *>(black.scanLine(y));
+            QRgb *o = reinterpret_cast<QRgb *>(others.scanLine(y));
+            QRgb *b = reinterpret_cast<QRgb *>(grey.scanLine(y));
             for (int x = 0; x < base.width(); ++x) {
                 if (qRed(a[x]) > 240 && qGreen(a[x]) > 240 && qBlue(a[x]) > 240) {
                     a[x] = x < base.width() / 2 ? qRgba(255, 0, 0, 0) : qRgba(0, 255, 0, 0);
-                    b[x] = qRgb(0, 0, 0);
+                    o[x] = x < base.width() / 2 ? qRgba(0, 0, 255, 0) : qRgba(255, 255, 255, 0);
+                    b[x] = qRgb(128, 128, 128);
                 }
             }
         }
-        QCOMPARE(Stereo::twoPicturesSample(leftovers), Stereo::twoPicturesSample(black));
+        const QImage sampled = Stereo::twoPicturesSample(leftovers);
+        QCOMPARE(sampled, Stereo::twoPicturesSample(others));
+        const QImage ground = Stereo::twoPicturesSample(grey);
+        QCOMPARE(sampled.size(), ground.size());
+        int most = 0;
+        for (int y = 0; y < sampled.height(); ++y) {
+            const uchar *s = sampled.constScanLine(y);
+            const uchar *g = ground.constScanLine(y);
+            for (int i = 0; i < sampled.width() * 3; ++i) {
+                most = std::max(most, std::abs(int(s[i]) - int(g[i])));
+            }
+        }
+        QVERIFY2(most <= (factor == 1 ? 0 : 1), qPrintable(QStringLiteral("a channel differs by %1 from the picture on mid grey").arg(most)));
+    }
+    // The verdict of a drawing in one ink on a transparent background (row 1316): its darkness as the ink's opacity, at its
+    // own size and three times larger. Black ink and white ink are both two pictures, as the drawing on white paper is;
+    // over black the black drawing had no edge left to compare (too little to compare: a pair).
+    void inkOnTransparency_data()
+    {
+        QTest::addColumn<QColor>("ink");
+        QTest::addColumn<int>("factor");
+        for (const QColor &ink : {QColor(Qt::black), QColor(Qt::white), QColor(32, 32, 32), QColor(220, 220, 220), QColor(0, 0, 255)}) {
+            for (int factor : {1, 3}) {
+                QTest::addRow("ink %s, %dx", qPrintable(ink.name()), factor) << ink << factor;
+            }
+        }
+    }
+    void inkOnTransparency()
+    {
+        QFETCH(QColor, ink);
+        QFETCH(int, factor);
+        const QImage drawing = sample(QStringLiteral("guide-drawing-01-workflow-six-steps-white")).convertToFormat(QImage::Format_RGB32);
+        const QImage paper = drawing.scaled(drawing.size() * factor, Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
+        QImage clear(paper.size(), QImage::Format_ARGB32);
+        for (int y = 0; y < paper.height(); ++y) {
+            const QRgb *in = reinterpret_cast<const QRgb *>(paper.constScanLine(y));
+            QRgb *out = reinterpret_cast<QRgb *>(clear.scanLine(y));
+            for (int x = 0; x < paper.width(); ++x) {
+                const int alpha = 255 - qGray(in[x]);
+                out[x] = alpha == 0 ? qRgba(255, 255, 255, 0) : qRgba(ink.red(), ink.green(), ink.blue(), alpha);
+            }
+        }
+        const Stereo::TwoPictures halves = Stereo::twoPictures(clear);
+        QVERIFY2(halves.verdict == STEREO_POLICY_TWO_PICTURES_TWO, qPrintable(halves.words() + QStringLiteral("; ") + halves.counts()));
+    }
+    // The sample is Qt's smooth reduction of the whole picture, nothing else (row 1311 continuation 2, "one reduction, the
+    // layer's"): a picture of fine detail, where a nearest-pixel reduction gives other pixels, reduces to exactly what
+    // QImage::scaled() with Qt::SmoothTransformation gives.
+    void sampleIsTheSmoothReduction()
+    {
+        QImage fine(1600, 500, QImage::Format_RGB32);
+        quint32 state = 1316;
+        for (int y = 0; y < fine.height(); ++y) {
+            QRgb *line = reinterpret_cast<QRgb *>(fine.scanLine(y));
+            for (int x = 0; x < fine.width(); ++x) {
+                state = state * 1664525u + 1013904223u;
+                line[x] = qRgb((state >> 8) & 0xff, (state >> 16) & 0xff, (x + y) & 0xff);
+            }
+        }
+        const QImage expected = fine.scaled(2 * STEREO_POLICY_TWO_PICTURES_VIEW, qRound(500.0 * STEREO_POLICY_TWO_PICTURES_VIEW / 800), Qt::IgnoreAspectRatio,
+                                    Qt::SmoothTransformation)
+                                    .convertToFormat(QImage::Format_RGB888);
+        QCOMPARE(Stereo::twoPicturesSample(fine), expected);
     }
     // The function's own checks come before any product of them: a width beyond its bound is refused before the stride is
     // multiplied (an int product that would overflow), and a sample taller than STEREO_POLICY_TWO_PICTURES_ROWS is refused

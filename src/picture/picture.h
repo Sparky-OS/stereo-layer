@@ -119,9 +119,16 @@ public:
     static AnaglyphColorPair detectAnaglyph(const QImage &image);
     // Whether the two halves of an unmarked picture look like views of one scene, by its pixels, on a reduced copy
     // (stereo_policy_picture_pair_by_content()). For a program that wants the comparison: the decision of load(),
-    // loadPair() and fromImages() does not ask it, an unmarked picture within the shape of a pair (2:1 to 3.6:1) is a
-    // pair, as the last safety net (a pair with little or no depth is not told from two pictures by it).
+    // loadPair() and fromImages() does not ask it: an unmarked picture within the shape of a pair (2:1 to 3.6:1) is a
+    // pair, as the last safety net, unless its halves are certainly two pictures (row 1311); a pair with little or no
+    // depth is not told from two pictures by this comparison.
     static bool pairByContent(const QImage &image);
+    // Whether the file says nothing of itself (no mark, no format that is one: JPS, MPO, the .pns name; no second picture;
+    // not a drawing) and its shape as stored is a side by side pair's (2:1 to 3.6:1, no panorama mark): the pictures whose
+    // pair or flat verdict their halves decide (row 1311), a verdict that can be wrong either way. A file manager offers
+    // such a file's per-file input menu whether it shows it flat or as a pair (row 1316). The person's stored choice is
+    // not read. Reads the file's header only, its size first.
+    static bool unmarkedInPairShape(const QString &path);
     static QString colorDisclaimer();
     // The user's correction stored with a file whose mark has its eyes the wrong way round (stereo-policy.h,
     // stereo_policy_file_swap_eyes()). load() and loadPair() apply it over the file's mark, on top of

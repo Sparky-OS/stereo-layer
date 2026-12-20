@@ -255,7 +255,7 @@ void logShape(const QSize &size, bool pair, bool panorama)
 
 // One line for each decision the pixels make about an unmarked picture: the shape, the halves' verdict with its figure and
 // counts, and the colours where they decided, so a wrong verdict a person meets comes back with its number.
-void logPixels(const QSize &size, bool panorama, bool shape, const TwoPictures &halves, Picture::AnaglyphColorPair anaglyph)
+void logPixels(const QSize &size, bool panorama, bool shape, const TwoPictures &halves, Picture::AnaglyphColorPair anaglyph, const QString &note = QString())
 {
     if (!qLcPicture().isDebugEnabled() || size.height() <= 0) {
         return;
@@ -265,6 +265,7 @@ void logPixels(const QSize &size, bool panorama, bool shape, const TwoPictures &
         return;
     }
     const QString ratio = QString::number(double(size.width()) / size.height(), 'f', 3) + QStringLiteral(":1");
+    const QString tail = note.isEmpty() ? QString() : QStringLiteral(" ") + note;
     const QString colours = anaglyph == Picture::AnaglyphColorPair::RedCyan    ? QStringLiteral("red and cyan")
         : anaglyph == Picture::AnaglyphColorPair::GreenMagenta                 ? QStringLiteral("green and magenta")
                                                                                : QStringLiteral("amber and blue");
@@ -273,9 +274,9 @@ void logPixels(const QSize &size, bool panorama, bool shape, const TwoPictures &
                                       << "(its shape is outside 2:1 to 3.6:1)";
     } else if (anaglyph != Picture::AnaglyphColorPair::None) {
         qCDebug(qLcPicture).noquote() << "unmarked picture" << size << ratio << "is an anaglyph by its colours," << colours
-                                      << "(the halves:" << halves.words() + QStringLiteral(";") << halves.counts() + QStringLiteral(")");
+                                      << "(the halves:" << halves.words() + QStringLiteral(";") << halves.counts() + QStringLiteral(")") + tail;
     } else {
-        qCDebug(qLcPicture).noquote() << "unmarked picture" << size << ratio << halves.words() + QStringLiteral(";") << halves.counts();
+        qCDebug(qLcPicture).noquote() << "unmarked picture" << size << ratio << halves.words() + QStringLiteral(";") << halves.counts() + tail;
     }
 }
 
@@ -306,9 +307,58 @@ struct FileFacts {
     QSize frame;
     // the person keeps a swap of the eyes or one eye for the file (its stored entry, or the older swap attribute)
     bool kept = false;
-    // why the halves of the whole picture could not be compared (it could not be decoded whole), empty when they could
-    QString notCompared;
+    // why the whole picture could not be decoded (Qt's allocation limit, a damaged file), empty when it could; the picture
+    // at hand is then a second, scaled decode (secondReadSize()) and frame is the file's own size
+    QString notWhole;
 };
+
+// The size of the second read of an unmarked picture that could not be decoded whole (row 1316): a decode the format's
+// handler scales (QImageIOHandler::ScaledSize, JPEG's), as wide as fit asks and at least as wide as the halves' sample
+// (STEREO_POLICY_TWO_PICTURES_VIEW pixels per half), never wider than the picture, its height in proportion. Its halves
+// are compared as a whole decode's are, from that sample.
+QSize secondReadSize(const QSize &size, const QSize &fit)
+{
+    const int fitted = fit.isEmpty() ? 0 : size.scaled(fit, Qt::KeepAspectRatio).width();
+    const int width = std::max(2, std::min(size.width(), std::max(fitted, 2 * STEREO_POLICY_TWO_PICTURES_VIEW)) & ~1);
+    return QSize(width, std::max(1, qRound(double(size.height()) * width / size.width())));
+}
+
+// A PNG's sTER chunk (PNG Extensions 1.4.0, 3.6: "If present, the sTER chunk must appear before the first IDAT chunk"),
+// found in the bytes at hand by walking the chunks, where Qt's reader gives the mark only with the decoded picture.
+bool pngStereoChunk(const QByteArray &header)
+{
+    if (!header.startsWith(QByteArray("\x89PNG\r\n\x1a\n", 8))) {
+        return false;
+    }
+    for (qint64 at = 8; at + 8 <= header.size();) {
+        const QByteArray type = header.mid(at + 4, 4);
+        if (type == "sTER") {
+            return true;
+        }
+        if (type == "IDAT" || type == "IEND") {
+            return false;
+        }
+        at += 12 + qint64(qFromBigEndian<quint32>(header.constData() + at));
+    }
+    return false;
+}
+
+// The picture as a viewer shows it: a decode kept as stored turned by its orientation (QImageIOHandler::Transformation:
+// a mirror or a flip first, then a quarter turn clockwise; Rotate180 is both mirrors, Rotate270 both and the turn).
+QImage turnedAsShown(const QImage &stored, QImageIOHandler::Transformations turn)
+{
+    QImage shown = stored;
+    if (turn.testFlag(QImageIOHandler::TransformationMirror)) {
+        shown = shown.flipped(Qt::Horizontal);
+    }
+    if (turn.testFlag(QImageIOHandler::TransformationFlip)) {
+        shown = shown.flipped(Qt::Vertical);
+    }
+    if (turn.testFlag(QImageIOHandler::TransformationRotate90)) {
+        shown = shown.transformed(QTransform().rotate(90));
+    }
+    return shown;
+}
 
 Picture fromImagesComparing(const QImage &image, const QImage &second, const QString &metadata, const QByteArray &format, const QByteArray &header,
     const Picture::Options &options, OutputMode output, const Picture::DepthOptions &depthOptions = {}, const QImage &depthPicture = {},
@@ -572,19 +622,45 @@ Picture Picture::load(const QString &path, const Options &fileOptions, const Dep
     QString metadata = reader.text(QStringLiteral("Stereo3DLayout"));
     const QByteArray detectedFormat = reader.format();
     const QByteArray format = extension == "jps" || extension == "mpo" || extension == "pns" ? extension : detectedFormat;
-    // A JPEG XL reader keeps the orientation for the caller (KImageFormats' jxl.cpp): the views are taken from the
-    // picture as presented.
+    // A JPEG XL reader keeps the orientation for the caller (KImageFormats' jxl.cpp). A marked one gives its views from
+    // the picture as presented (ISO/IEC 18181-1:2024 D.3.2); an unmarked one is judged as a turned JPEG is, as stored,
+    // as Gwenview's own reader and loadPair() judge it (row 1316), and a flat one is handed over turned as it is shown.
+    QImageIOHandler::Transformations turn = QImageIOHandler::TransformationNone;
     if (detectedFormat == "jxl") {
-        reader.setAutoTransform(true);
+        if (metadata.isEmpty()) {
+            metadata = jxlFileLayout(path, presentedSize(reader));
+        }
+        reader.setAutoTransform(!metadata.isEmpty());
+        if (metadata.isEmpty()) {
+            turn = reader.transformation();
+        }
     }
     const int imageCount = reader.imageCount();
     QImage image = reader.read();
+    if (image.isNull()) {
+        // Not decoded whole (Qt's allocation limit, a damaged file): an unmarked picture in the shape of a pair is read
+        // again, scaled by the format's handler where it can be, and its halves are compared from that (row 1316), as
+        // loadPair() does; the log names the file's own size and the second decode.
+        const QSize size = reader.size();
+        const Decision asked = decide(metadata, format, header, hasSecondImage(imageCount, format, metadata), options, overMark, facts.kept);
+        if (asked.pixels && asked.halves && !asked.panorama && size.isValid() && pairByShape(size)) {
+            facts.notWhole = reader.errorString();
+            facts.frame = size;
+            file.seek(0);
+            reader.setDevice(&file);
+            if (reader.supportsOption(QImageIOHandler::ScaledSize)) {
+                reader.setScaledSize(secondReadSize(size, {}));
+            }
+            image = reader.read();
+            if (image.isNull()) {
+                qCDebug(qLcPicture).noquote() << "unmarked picture" << size << "could not be decoded:" << facts.notWhole
+                                              << "; read again:" << reader.errorString();
+            }
+        }
+    }
     const QImage shown = image;
     if (metadata.isEmpty()) {
         metadata = image.text(QStringLiteral("Stereo3DLayout"));
-    }
-    if (metadata.isEmpty() && detectedFormat == "jxl" && !image.isNull()) {
-        metadata = jxlFileLayout(path, image.size());
     }
     QImage second;
     const bool indexed = metadata.startsWith(QLatin1String("multiView")) && !reader.text(QStringLiteral("Stereo3DViewIndices")).isEmpty()
@@ -610,6 +686,9 @@ Picture Picture::load(const QString &path, const Options &fileOptions, const Dep
     Picture result = fromImagesComparing(image, second, metadata, format, header, options, output, depthOptions, original, overMark, facts);
     if (indexed && options.view == View::Stereo) {
         result.original = shown;
+    }
+    if (turn != QImageIOHandler::TransformationNone && !result.isStereo()) {
+        result.original = turnedAsShown(result.original, turn);
     }
     return result;
 }
@@ -638,17 +717,17 @@ Picture Picture::loadPair(
                                        : QByteArray());
     QString metadata = reader.text(QStringLiteral("Stereo3DLayout"));
     const QByteArray format = extension == "jps" || extension == "mpo" || extension == "pns" ? extension : reader.format();
+    // a marked JPEG XL gives its views from the picture as presented; an unmarked one is judged as stored, as a turned JPEG
+    // is and as load() and Gwenview judge it (row 1316)
     if (format == "jxl") {
-        reader.setAutoTransform(true);
         if (metadata.isEmpty()) {
             metadata = jxlFileLayout(path, presentedSize(reader));
         }
+        reader.setAutoTransform(!metadata.isEmpty());
     }
     const int imageCount = reader.imageCount();
     const bool multiView = hasSecondImage(imageCount, format, metadata);
-    // the shape is judged as the picture is shown: a JPEG XL turned by its orientation is read turned (above), so its
-    // size here is the turned one, as load() judges it on the picture it decoded (row 1311)
-    const QSize size = format == "jxl" ? presentedSize(reader) : reader.size();
+    const QSize size = format == "jxl" && !metadata.isEmpty() ? presentedSize(reader) : reader.size();
     const Decision decision = decide(metadata, format, header, multiView, options, overMark, facts.kept);
     if (decision.pixels ? decision.panorama || (size.isValid() && !pairByShape(size)) : decision.packing == Layout::None) {
         if (decision.pixels) {
@@ -662,7 +741,7 @@ Picture Picture::loadPair(
     // decode (twoPicturesSample()), and a smaller decode (JPEG's scaled decoding) would make another sample, whose verdict
     // could differ from the viewer's (row 1311).
     const QSize limit = bound * 2;
-    bool ownSize = decision.packing == Layout::Rows || decision.packing == Layout::Columns || decision.packing == Layout::Checkerboard
+    const bool ownSize = decision.packing == Layout::Rows || decision.packing == Layout::Columns || decision.packing == Layout::Checkerboard
         || decision.packing == Layout::SideBySideQuincunx || decision.halves;
     const auto read = [&reader, &limit, &ownSize](const QSize &size) {
         if (!ownSize && size.isValid() && reader.supportsOption(QImageIOHandler::ScaledSize)
@@ -675,13 +754,17 @@ Picture Picture::loadPair(
     };
     QImage image = read(size);
     if (image.isNull() && decision.halves) {
-        // The whole picture could not be decoded for its halves (Qt's allocation limit, a damaged file): the shape decides,
-        // from the smaller decode a thumbnail made before row 1311, and the log says why; never a flat picture without a word.
-        facts.notCompared = reader.errorString();
-        ownSize = false;
+        // The whole picture could not be decoded for its halves (Qt's allocation limit, a damaged file): it is read again,
+        // scaled by the format's handler where it can be (secondReadSize(): as large as the thumbnail needs, its halves at
+        // least as wide as the halves' sample), and the halves are compared from that, as load() does (row 1316); a
+        // second decode with narrower halves leaves the shape to decide, and the log says which and why.
+        facts.notWhole = reader.errorString();
         file.seek(0);
         reader.setDevice(&file);
-        image = read(size);
+        if (size.isValid() && reader.supportsOption(QImageIOHandler::ScaledSize)) {
+            reader.setScaledSize(secondReadSize(size, limit));
+        }
+        image = reader.read();
     }
     if (image.isNull() && decision.pixels) {
         qCDebug(qLcPicture).noquote() << "unmarked picture" << size << "could not be decoded:" << reader.errorString();
@@ -766,10 +849,15 @@ Picture fromImagesComparing(const QImage &input, const QImage &second, const QSt
         return result;
     }
     Decision decision = decide(metadata, format, header, !second.isNull(), options, overMark, facts.kept);
-    if (decision.pixels && (!decision.halves || !facts.notCompared.isEmpty())) {
-        // The halves not asked (a choice kept, the .pns name) or not comparable (no whole decode): the colours, then the
-        // shape, as before row 1311.
-        const bool shape = !decision.panorama && pairByShape(image.size());
+    // A picture that could not be decoded whole is judged on the file's own shape, and its halves are compared from the
+    // second decode when each half of it is as wide as the halves' sample (row 1316).
+    const bool secondDecode = !facts.notWhole.isEmpty();
+    const QSize own = secondDecode && facts.frame.isValid() ? facts.frame : image.size();
+    const bool halvesSampled = !secondDecode || image.width() / 2 >= STEREO_POLICY_TWO_PICTURES_VIEW;
+    if (decision.pixels && (!decision.halves || !halvesSampled)) {
+        // The halves not asked (a choice kept, the .pns name) or not comparable (no whole decode, and a second one with
+        // narrower halves): the colours, then the shape, as before row 1311.
+        const bool shape = !decision.panorama && pairByShape(own);
         decision.anaglyph = Picture::detectAnaglyph(image);
         if (decision.anaglyph != AnaglyphColorPair::None) {
             decision.source = Source::Detection;
@@ -779,13 +867,13 @@ Picture fromImagesComparing(const QImage &input, const QImage &second, const QSt
         }
         const QString why = !decision.halves ? (format == "pns" ? QStringLiteral("is a side by side pair by its shape (its .pns name says a pair: the halves are not asked)")
                                                                 : QStringLiteral("is a side by side pair by its shape (a choice is kept for the file: the halves are not asked)"))
-                                             : QStringLiteral("pair by shape: the halves were not compared (the whole picture could not be decoded: %1)").arg(facts.notCompared);
-        logNotAsked(image.size(), decision.panorama, shape, decision.anaglyph, why);
+                                             : QStringLiteral("pair by shape: the halves were not compared (the whole picture could not be decoded: %1)").arg(facts.notWhole);
+        logNotAsked(own, decision.panorama, shape, decision.anaglyph, why);
     } else if (decision.pixels) {
         // The shape, then the halves (twoPictures(), row 1311): halves that match are views of one scene, a pair, and the
         // colour test does not overrule them (row 1314: real pairs were taken for red-cyan pictures). Where the halves are
         // two pictures, or too little to compare, or the shape is not a pair's, the colour test runs first, as before.
-        const bool shape = !decision.panorama && pairByShape(image.size());
+        const bool shape = !decision.panorama && pairByShape(own);
         const TwoPictures halves = shape ? twoPictures(image) : TwoPictures();
         if (shape && halves.verdict == STEREO_POLICY_TWO_PICTURES_MATCH) {
             decision.packing = Layout::SideBySide;
@@ -800,7 +888,12 @@ Picture fromImagesComparing(const QImage &input, const QImage &second, const QSt
                 decision.source = Source::Shape;
             }
         }
-        logPixels(image.size(), decision.panorama, shape, halves, decision.anaglyph);
+        logPixels(own, decision.panorama, shape, halves, decision.anaglyph,
+            secondDecode ? QStringLiteral("(the sample is from a second decode at %1x%2: the whole picture could not be decoded: %3)")
+                               .arg(image.width())
+                               .arg(image.height())
+                               .arg(facts.notWhole)
+                         : QString());
     }
     if (decision.packing == Layout::None && decision.anaglyph == AnaglyphColorPair::None) {
         result.source = decision.source;
@@ -1243,11 +1336,15 @@ Picture::ViewSize viewSizeFor(const QString &path, const Picture::Options &optio
     QString metadata = reader.text(QStringLiteral("Stereo3DLayout"));
     const QByteArray detectedFormat = reader.format();
     const QByteArray format = extension == "jps" || extension == "mpo" || extension == "pns" ? extension : detectedFormat;
+    // an unmarked JPEG XL is shown as stored, as load() shows it (row 1316)
     if (detectedFormat == "jxl") {
-        reader.setAutoTransform(true);
+        if (metadata.isEmpty()) {
+            metadata = jxlFileLayout(path, presentedSize(reader));
+        }
+        reader.setAutoTransform(!metadata.isEmpty());
     }
     const int imageCount = reader.imageCount();
-    QSize size = detectedFormat == "jxl" ? presentedSize(reader) : reader.size();
+    QSize size = detectedFormat == "jxl" && !metadata.isEmpty() ? presentedSize(reader) : reader.size();
     if (metadata.isEmpty()) {
         // a reader that gives the mark only with the picture (PNG's sTER through Qt's reader)
         const QImage image = reader.read();
@@ -1256,9 +1353,6 @@ Picture::ViewSize viewSizeFor(const QString &path, const Picture::Options &optio
         }
         metadata = image.text(QStringLiteral("Stereo3DLayout"));
         size = image.size();
-        if (metadata.isEmpty() && detectedFormat == "jxl") {
-            metadata = jxlFileLayout(path, image.size());
-        }
     }
     const Decision decision = decide(metadata, format, header, hasSecondImage(imageCount, format, metadata), options, true);
     if (!decision.unmarked || !size.isValid()) {
@@ -1274,6 +1368,44 @@ Picture::ViewSize viewSizeFor(const QString &path, const Picture::Options &optio
 }
 
 Picture::ViewSize Picture::fileViewSize(const QString &path) { return viewSizeFor(path, fileChoice(path)); }
+
+bool Picture::unmarkedInPairShape(const QString &path)
+{
+    QFile file(path);
+    if (!file.open(QIODevice::ReadOnly)) {
+        return false;
+    }
+    // the size as stored first, which settles most pictures (a photograph's shape is no pair's) before anything else is read
+    QSize size;
+    {
+        QImageReader plain(&file);
+        size = plain.size();
+    }
+    if (!size.isValid() || !pairByShape(size)) {
+        return false;
+    }
+    // then the file as load() reads it: its reader, its mark (a PNG's sTER from its chunks, a JPEG XL's from its boxes),
+    // its format and a second picture, with no choice of the person's: the question is what the file says of itself
+    file.seek(0);
+    const QByteArray header = file.peek(1024 * 1024);
+    const QByteArray extension = QFileInfo(path).suffix().toLatin1().toLower();
+    QImageReader reader(&file,
+        extension == "mpo"             ? extension
+            : hasJpsDescriptor(header) ? QByteArray("jps")
+            : extension == "jps"       ? extension
+                                       : QByteArray());
+    QString metadata = reader.text(QStringLiteral("Stereo3DLayout"));
+    const QByteArray detectedFormat = reader.format();
+    const QByteArray format = extension == "jps" || extension == "mpo" || extension == "pns" ? extension : detectedFormat;
+    if (metadata.isEmpty() && detectedFormat == "jxl") {
+        metadata = jxlFileLayout(path, presentedSize(reader));
+    }
+    if (metadata.isEmpty() && detectedFormat == "png" && pngStereoChunk(header)) {
+        return false;
+    }
+    const Decision decision = decide(metadata, format, header, hasSecondImage(reader.imageCount(), format, metadata), {});
+    return decision.unmarked && decision.pixels && !decision.panorama;
+}
 
 bool Picture::setFileViewSize(const QString &path, ViewSize size, QString *error)
 {
