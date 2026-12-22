@@ -13,6 +13,7 @@
 #include <QtEndian>
 #include <cerrno>
 #include <cstdio>
+#include <cstring>
 #include <fcntl.h>
 #include <sys/stat.h>
 #include <sys/xattr.h>
@@ -330,9 +331,16 @@ Picture::SaveResult replaceFile(const QString &path, QFile &original, const stru
     temporary.setAutoRemove(false);
     // The file carries the correction now, so the choice kept for it is unmarked again for every program; left in the
     // store it would be applied a second time, over the file's new mark.
-    stereo_policy_set_file_choice(QFile::encodeName(path).constData(), nullptr);
+    QString kept;
+    if (stereo_policy_set_file_choice(QFile::encodeName(path).constData(), nullptr) != 0) {
+        // The file is as the person asked for it and is not taken back; what is wrong now, and what ends it, is said
+        const QString why = QString::fromLocal8Bit(strerror(errno));
+        kept = message(QT_TRANSLATE_NOOP("Stereo::PictureSave",
+            "The file carries the correction now, but the correction kept for it could not be removed: %1. Until it is removed, the picture is shown with both, which exchanges swapped eyes once more. When it can be removed, choose \"Automatic\" and turn off \"Swap left and right eyes\" for this file in \"3D Input Format\"."))
+                   .arg(why);
+    }
     Picture::dropThumbnails(path);
-    return { true, {} };
+    return { true, kept };
 }
 // A PNG carries the correction in its sTER chunk (Extensions to the PNG 1.2 Specification, version 1.4.0, section 3.6,
 // the register's text since version 1.3.0), the rule sView's picture viewer writes by (StPngStereo::setupSter): mode 1
@@ -357,7 +365,10 @@ Picture::SaveResult savePng(const QString &path, QFile &original, const struct s
     if (options.view != Picture::View::Mono
         && ((options.inputLayout != Layout::None && options.inputLayout != Layout::SideBySide) || options.anaglyph != Picture::AnaglyphColorPair::None))
         return { false, sideBySideOnly };
-    const Picture chosen = shownForSave(path, options);
+    QString problem;
+    const Picture chosen = shownForSave(path, options, &problem);
+    if (chosen.original.isNull() && !problem.isEmpty())
+        return { false, problem }; // too large for this program, or damaged: the reason load() gives
     if (chosen.original.isNull())
         return { false,
             message(QT_TRANSLATE_NOOP(
@@ -455,7 +466,10 @@ Picture::SaveResult Picture::saveCorrection(const QString &path, const Options &
     Options options = requested;
     if (options.view != View::Mono)
         options.view = View::Stereo;
-    const Picture chosen = shownForSave(path, options);
+    QString problem;
+    const Picture chosen = shownForSave(path, options, &problem);
+    if (chosen.original.isNull() && !problem.isEmpty())
+        return { false, problem }; // too large for this program, or damaged: the reason load() gives
     if (chosen.original.isNull())
         return { false,
             message(QT_TRANSLATE_NOOP(

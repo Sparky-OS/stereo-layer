@@ -1,7 +1,7 @@
-stereo-layer (1.26.5-1) unstable; urgency=medium
+stereo-layer (1.26.6-1) unstable; urgency=medium
 
   * Since 1.26.0, which is staged and not published (1.25.0 is); 1.26.1 to
-    1.26.4 were built and never released.
+    1.26.5 were built and never released.
   * A picture with transparency is compared as it shows over black and over
     white, and is flat when its halves are two pictures over either: over
     black alone a black drawing on a transparent background had no edge
@@ -39,13 +39,34 @@ stereo-layer (1.26.5-1) unstable; urgency=medium
     files only the last was read. More than six are shortened to five and
     the number of the rest. A file whose choice another program cleared
     while the menu stood open is named too (row 1316).
+  * The message stands any file name: a long name is shortened in the
+    middle, since a message bar cannot break inside a word and grew the
+    window past the screen; a name with markup or a line break is shown on
+    its one line as plain text. The log has each path and reason whole. A
+    file whose name holds a line break is told that nothing can be kept for
+    it, and to rename it (row 1316).
+  * One file selected by two names, a picture and a link to it, is asked and
+    told of once in one act: a save wrote it by the one name and then said
+    of the other that another program had saved it (row 1316).
+  * A save that wrote the file and could not remove the choice kept for it
+    says so, and what to do: until it is removed the picture is shown with
+    both (row 1316).
+  * A swap on a file set to "Not 3D", and a size of the views chosen for a
+    file that has none, or that is gone, are answered in place of doing
+    nothing in silence (row 1316).
+  * New: a FileChoiceMenu::setFiles() for pictures and videos selected
+    together, which names the files of the other kind and those the program
+    has no list for: each is treated as what it is or named with the reason
+    (row 1316).
   * A file the person made read-only is refused by the save with that
     reason, untouched, its choice kept, also where its folder would let it
     be replaced: the save renames a new file over it (row 1316).
   * The reasons a person reads name no path and are translatable, those of
     a picture that cannot be opened or read included; a picture over the
-    program's allocation limit is told by its size, and Qt's words about
-    the limit stay in the log. The refusals of a picture stored turned, of
+    program's allocation limit is told by its size, whatever its format and
+    depth, when it is opened and at the save, and Qt's words about the limit
+    stay in the log. A choice the store does not take says why, not where
+    the store is. The refusals of a picture stored turned, of
     another format, of a picture not shown in 3D and of a link say what to
     do; a video has its own sentence (row 1316).
   * A swap kept alone does not say what a file is: its packing is decided as
@@ -94,9 +115,11 @@ stereo-layer (1.26.5-1) unstable; urgency=medium
     shown and opens no file for a kept swap (counted with inotify), the
     save's answer for each kind of file, alone and among others, a HEIF's
     shown size read from its boxes; autotests/mutants.py
-    puts one fault at a time in and must see the suite fail.
+    puts one fault at a time in and must see the suite fail. The rows on
+    what cannot be read or written fail when the superuser runs them, where
+    they were skipped.
 
- -- Daniel Ramos (Capitain Jack) <Capitain_Jack@yahoo.com>  Tue, 22 Dec 2026 15:32:23 +0000
+ -- Daniel Ramos (Capitain Jack) <Capitain_Jack@yahoo.com>  Tue, 22 Dec 2026 18:30:47 +0000
 
 stereo-layer (1.26.0-1) unstable; urgency=medium
 

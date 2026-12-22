@@ -6,7 +6,16 @@
 #include <QCoreApplication>
 #include <QFile>
 #include <QFileInfo>
+#include <QHash>
+#include <QLoggingCategory>
+#include <QTextBoundaryFinder>
+#include <algorithm>
 #include <sys/stat.h>
+
+namespace Stereo
+{
+Q_DECLARE_LOGGING_CATEGORY(qLcPicture)
+}
 
 using namespace Stereo;
 
@@ -30,6 +39,65 @@ bool sameInput(const Entry &entry, const Picture::Options &options)
     }
     return entry.view == View::Stereo && entry.layout == options.inputLayout && entry.anaglyph == options.anaglyph
         && (entry.layout == Layout::None || entry.order == options.inputOrder);
+}
+
+// A file's name for a sentence a person reads, which a program shows in a label with a line for each file (row 1316):
+// - a line break or another control character in the name is shown as a space;
+// - a label cannot break inside a word (QTBUG-1276), so a long name would make the window as wide as itself: it is shortened
+//   in the middle, between characters as a person sees them, and keeps its start and its end with the suffix;
+// - a label that takes a text for rich text by a tag in its first line (Qt::mightBeRichText()) would run all the lines
+//   together: a word joiner, which has no width, after each '<' and before the "lt;" of a "&lt;" leaves no tag to find.
+QString nameForPerson(const QString &file)
+{
+    constexpr qsizetype longest = 40, start = 24;
+    QString name = QFileInfo(file).fileName();
+    for (QChar &c : name) {
+        if (c.category() == QChar::Other_Control || c.category() == QChar::Separator_Line || c.category() == QChar::Separator_Paragraph) {
+            c = QLatin1Char(' ');
+        }
+    }
+    QTextBoundaryFinder finder(QTextBoundaryFinder::Grapheme, name);
+    QList<qsizetype> ends;
+    while (finder.toNextBoundary() > 0) {
+        ends.append(finder.position());
+    }
+    if (ends.size() > longest) {
+        name = name.first(ends.at(start - 1)) + QChar(0x2026) + name.sliced(ends.at(ends.size() - (longest - start - 1) - 1));
+    }
+    return name.replace(QLatin1Char('<'), QStringLiteral("<\u2060")).replace(QLatin1String("&lt;"), QStringLiteral("&\u2060lt;"));
+}
+
+// The files of one act: each file once, with every name the person selected for it (row 1316). The per-file store is keyed by
+// the file itself, so a picture and a link to it are one file: asked twice, the second answer would speak of what the first
+// had just done. The name told, and written through, is the file's own where it is among them, else the first.
+struct ActFile {
+    QString path;
+    QStringList names;
+};
+
+QList<ActFile> actFiles(const QStringList &paths)
+{
+    QList<ActFile> files;
+    QHash<QString, qsizetype> places;
+    for (const QString &path : paths) {
+        const QFileInfo info(path);
+        const QString canonical = info.canonicalFilePath();
+        const QString &key = canonical.isEmpty() ? path : canonical;
+        const auto place = places.constFind(key);
+        if (place == places.cend()) {
+            places.insert(key, files.size());
+            files.append({path, {path}});
+            continue;
+        }
+        ActFile &file = files[*place];
+        if (!file.names.contains(path)) {
+            file.names.append(path);
+        }
+        if (QFileInfo(file.path).isSymLink() && !info.isSymLink()) {
+            file.path = path;
+        }
+    }
+    return files;
 }
 }
 
@@ -123,6 +191,8 @@ QStringList FileChoiceList::files() const { return m_files; }
 void FileChoiceList::setFiles(const QStringList &paths)
 {
     m_files = paths;
+    m_others.clear();
+    m_leftOut.clear();
     refresh();
 }
 
@@ -153,12 +223,21 @@ void FileChoiceList::setPairFiles(const QStringList &paths)
 
 void FileChoiceList::setFiles(const QStringList &paths, bool video, const QStringList &pairs)
 {
+    setFiles(paths, video, pairs, {}, {});
+}
+
+void FileChoiceList::setFiles(const QStringList &paths, bool video, const QStringList &pairs, const QStringList &others, const QStringList &leftOut)
+{
     m_files = paths;
     m_video = video;
     m_pairFiles = QSet<QString>(pairs.cbegin(), pairs.cend());
     m_pairFilesGiven = true;
+    m_others = QSet<QString>(others.cbegin(), others.cend());
+    m_leftOut = leftOut;
     refresh();
 }
+
+bool FileChoiceList::isVideo(const QString &file) const { return m_video != m_others.contains(file); }
 
 bool FileChoiceList::pairWord(const QString &file) const { return m_pairFilesGiven ? m_pairFiles.contains(file) : m_pair; }
 
@@ -192,7 +271,7 @@ bool FileChoiceList::corrects(const QString &file, QString *problem) const
         // the packing the person gave the file: it is shown as a pair by it
         return true;
     }
-    if (m_video) {
+    if (isVideo(file)) {
         return choice.swapEyes;
     }
     // Not 3D, one eye or a swap alone: a correction of 3D content only where the file is a pair leaving the view aside (a
@@ -215,18 +294,23 @@ void FileChoiceList::knowSave() const
     }
 }
 
-void FileChoiceList::tell(const QStringList &reasons)
+void FileChoiceList::tell(const QList<Reason> &reasons)
 {
     if (reasons.isEmpty()) {
         return;
+    }
+    // the log keeps every file whole: its path, and the reasons a shortened message leaves out
+    QStringList lines;
+    for (const Reason &reason : reasons) {
+        qCWarning(qLcPicture).noquote().nospace() << reason.file << ": " << reason.said;
+        lines.append(reason.said);
     }
     // One act, one message, a line for each file: a program shows one message at a time (a message bar replaces its text),
     // so a message per file would leave the last one alone to be read (row 1316). A list longer than a window has room for
     // is shortened, and says how many it leaves out; one line is never left out for the line that would say so.
     constexpr qsizetype shown = 5;
-    QStringList lines = reasons;
     if (lines.size() > shown + 1) {
-        lines = reasons.first(shown);
+        lines = lines.first(shown);
         lines.append(QCoreApplication::translate("Stereo::FileChoiceMenu",
             "%n more files were not changed either. Select fewer files to read the reason for each.", nullptr, int(reasons.size() - shown)));
     }
@@ -361,18 +445,33 @@ void FileChoiceList::choose(int index)
         return;
     }
     const Entry entry = m_entries.at(index);
-    QStringList done, reasons;
-    for (const QString &file : std::as_const(m_files)) {
-        Picture::Options choice = Picture::fileChoice(file);
+    QStringList done;
+    QList<Reason> reasons;
+    const QList<ActFile> files = actFiles(m_files);
+    for (const ActFile &file : files) {
+        if (entry.videoOnly && !isVideo(file.path)) {
+            // offered for a video, with a picture selected beside it
+            reasons.append({file.path, QCoreApplication::translate("Stereo::FileChoiceMenu",
+                "%1 was not changed: this arrangement of the views is for videos only, and this file is a picture.").arg(nameForPerson(file.path))});
+            continue;
+        }
+        Picture::Options choice = Picture::fileChoice(file.path);
         choice.inputLayout = entry.layout;
         choice.inputOrder = entry.order;
         choice.anaglyph = entry.anaglyph;
         choice.view = entry.view;
         QString error;
-        if (Picture::setFileChoice(file, choice, &error)) {
-            done.append(file);
+        if (Picture::setFileChoice(file.path, choice, &error)) {
+            done += file.names;
         } else {
-            reasons.append(QFileInfo(file).fileName() + QLatin1String(": ") + error);
+            reasons.append({file.path, nameForPerson(file.path) + QLatin1String(": ") + error});
+        }
+    }
+    // what the program shows flat and has no list for stays as it is, which "Automatic" and "Not 3D" would leave it at too
+    if (entry.layout != Layout::None || entry.anaglyph != Anaglyph::None) {
+        for (const QString &file : std::as_const(m_leftOut)) {
+            reasons.append({file, QCoreApplication::translate("Stereo::FileChoiceMenu",
+                "%1 was not changed: it is shown flat here. If it holds two views, open it in a picture viewer or video player and choose there how they are arranged.").arg(nameForPerson(file))});
         }
     }
     refresh();
@@ -384,30 +483,40 @@ void FileChoiceList::choose(int index)
 
 void FileChoiceList::setSwapEyes(bool swap)
 {
-    QStringList done, reasons;
-    for (const QString &file : std::as_const(m_files)) {
-        Picture::Options choice = Picture::fileChoice(file);
+    QStringList done;
+    QList<Reason> reasons;
+    const QList<ActFile> files = actFiles(m_files);
+    for (const ActFile &file : files) {
+        Picture::Options choice = Picture::fileChoice(file.path);
         if (choice.swapEyes == swap) {
-            continue;
+            continue; // as the person asked for it already
         }
         // a swap is written only into a file shown as a pair (row 1316: one in a list of several is no word for a flat
         // picture beside it); a kept swap can always be taken back
+        if (swap && choice.view == View::Mono) {
+            reasons.append({file.path, QCoreApplication::translate("Stereo::FileChoiceMenu",
+                "The eyes of %1 were not swapped: it is set to \"Not 3D\". Choose in \"3D Input Format\" how its views are arranged, then swap them.").arg(nameForPerson(file.path))});
+            continue;
+        }
         QString problem;
-        if (swap && (choice.view == View::Mono || !shownAsPairForWriting(file, choice, &problem))) {
+        const bool pair = std::any_of(file.names.cbegin(), file.names.cend(), [&](const QString &name) {
+            return !swap || shownAsPairForWriting(name, choice, &problem);
+        });
+        if (!pair) {
             // never dropped without a word: a file the layer cannot judge (a video, a damaged picture) says so
             if (!problem.isEmpty()) {
-                reasons.append(QCoreApplication::translate("Stereo::FileChoiceMenu",
+                reasons.append({file.path, QCoreApplication::translate("Stereo::FileChoiceMenu",
                     "The eyes of %1 were not swapped: among several files, this program cannot tell whether it is shown in 3D. Swap them with only this file selected. (%2)")
-                        .arg(QFileInfo(file).fileName(), problem));
+                        .arg(nameForPerson(file.path), problem)});
             }
             continue;
         }
         choice.swapEyes = swap;
         QString error;
-        if (Picture::setFileChoice(file, choice, &error)) {
-            done.append(file);
+        if (Picture::setFileChoice(file.path, choice, &error)) {
+            done += file.names;
         } else {
-            reasons.append(QFileInfo(file).fileName() + QLatin1String(": ") + error);
+            reasons.append({file.path, nameForPerson(file.path) + QLatin1String(": ") + error});
         }
     }
     refresh();
@@ -420,20 +529,28 @@ void FileChoiceList::setSwapEyes(bool swap)
 void FileChoiceList::setHalfViews(bool half)
 {
     const Picture::ViewSize size = half ? Picture::ViewSize::Half : Picture::ViewSize::Full;
-    QStringList done, reasons;
-    for (const QString &file : std::as_const(m_files)) {
-        const Picture::ViewSize now = m_video ? Picture::ViewSize::Unknown : Picture::fileViewSize(file);
-        // a file whose views have no size to choose keeps nothing; the size it already shows is kept as the person's word
+    QStringList done;
+    QList<Reason> reasons;
+    const QList<ActFile> files = actFiles(m_files);
+    for (const ActFile &file : files) {
+        const Picture::ViewSize now = isVideo(file.path) ? Picture::ViewSize::Unknown : Picture::fileViewSize(file.path);
+        // a file whose views have no size to choose keeps nothing, and says so: its arrangement may have been taken back, or
+        // the file itself, since the size was offered; the size it already shows is kept as the person's word
         if (now == Picture::ViewSize::Unknown) {
+            const QString said = !QFileInfo::exists(file.path)
+                ? QCoreApplication::translate("Stereo::FileChoiceMenu", "The size of the views was not changed for %1: the file is not there any more.")
+                : QCoreApplication::translate("Stereo::FileChoiceMenu",
+                      "The size of the views was not changed for %1. It can be chosen only for a picture without a 3D mark that is set to side by side or top and bottom in \"3D Input Format\".");
+            reasons.append({file.path, said.arg(nameForPerson(file.path))});
             continue;
         }
         QString error;
-        if (Picture::setFileViewSize(file, size, &error)) {
+        if (Picture::setFileViewSize(file.path, size, &error)) {
             if (now != size) {
-                done.append(file);
+                done += file.names;
             }
         } else {
-            reasons.append(QFileInfo(file).fileName() + QLatin1String(": ") + error);
+            reasons.append({file.path, nameForPerson(file.path) + QLatin1String(": ") + error});
         }
     }
     refresh();
@@ -445,16 +562,18 @@ void FileChoiceList::setHalfViews(bool half)
 
 void FileChoiceList::save()
 {
-    QStringList done, reasons;
+    QStringList done;
+    QList<Reason> reasons;
     knowSave();
     const QSet<QString> keepers = m_keepers; // as the menu showed them
-    for (const QString &file : std::as_const(m_files)) {
+    const QList<ActFile> files = actFiles(m_files);
+    for (const ActFile &file : files) {
         // every file that keeps a choice gets its answer, one file as several: written, or the reason it was not (row 1316)
-        if (!Picture::hasFileChoice(file)) {
+        if (!Picture::hasFileChoice(file.path)) {
             // one that kept a choice when the save was offered is told of too: no click without an answer
-            if (keepers.contains(file)) {
-                reasons.append(QCoreApplication::translate("Stereo::FileChoiceMenu",
-                    "%1 was not changed: it has no 3D correction to save any more. Another program removed or saved it.").arg(QFileInfo(file).fileName()));
+            if (std::any_of(file.names.cbegin(), file.names.cend(), [&keepers](const QString &name) { return keepers.contains(name); })) {
+                reasons.append({file.path, QCoreApplication::translate("Stereo::FileChoiceMenu",
+                    "%1 was not changed: it has no 3D correction to save any more. Another program removed or saved it.").arg(nameForPerson(file.path))});
             }
             continue;
         }
@@ -462,12 +581,12 @@ void FileChoiceList::save()
         // decoded to know whether its correction is for a pair
         QString problem;
         Picture::SaveResult result;
-        if (m_video && !carriesMark(file)) {
+        if (isVideo(file.path) && !carriesMark(file.path)) {
             result = {false,
                 QCoreApplication::translate("Stereo::FileChoiceMenu",
                     "A correction can be saved into pictures only, and this is a video. The correction kept for it still applies.")};
-        } else if (!carriesMark(file) || corrects(file, &problem)) {
-            result = Picture::saveFileChoice(file);
+        } else if (!carriesMark(file.path) || corrects(file.path, &problem)) {
+            result = Picture::saveFileChoice(file.path);
         } else {
             result = {false,
                 !problem.isEmpty() ? problem
@@ -475,10 +594,14 @@ void FileChoiceList::save()
                                          "The picture is not shown in 3D, so there is no 3D correction to write into it. If it holds two views, choose in \"3D Input Format\" how they are arranged, then save again.")};
         }
         if (result.success) {
-            done.append(file);
+            done += file.names;
+            if (!result.error.isEmpty()) {
+                // written, and what was kept for it could not be removed: the picture is not shown as it was saved
+                reasons.append({file.path, nameForPerson(file.path) + QLatin1String(": ") + result.error});
+            }
         } else {
-            reasons.append(
-                QCoreApplication::translate("Stereo::FileChoiceMenu", "%1 was not changed and its correction is kept: %2").arg(QFileInfo(file).fileName(), result.error));
+            reasons.append({file.path,
+                QCoreApplication::translate("Stereo::FileChoiceMenu", "%1 was not changed and its correction is kept: %2").arg(nameForPerson(file.path), result.error)});
         }
     }
     refresh();

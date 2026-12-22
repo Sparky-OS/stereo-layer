@@ -17,10 +17,12 @@
 
 #include <QBuffer>
 #include <QFile>
+#include <QFileInfo>
 #include <QImage>
 #include <QImageReader>
 #include <QImageWriter>
 #include <QLoggingCategory>
+#include <QScopeGuard>
 #include <QTemporaryDir>
 #include <QTest>
 #include <QTransform>
@@ -470,7 +472,58 @@ private Q_SLOTS:
         // a file that cannot be opened is said too
         const QString absent = path + QStringLiteral(".absent");
         QVERIFY(Picture::load(absent, {}, OutputMode::Stereo, &problem).original.isNull());
-        QVERIFY2(problem.startsWith(QStringLiteral("The picture could not be opened: ")) && !problem.contains(QLatin1Char('/')), qPrintable(problem));
+        QVERIFY2(problem.startsWith(QStringLiteral("The picture could not be opened: ")) && problem.endsWith(QLatin1Char('.')) && !problem.contains(QLatin1Char('/')), qPrintable(problem));
+    }
+
+    // A picture that is only too large is told by its size in every format, when it is opened and at the save, and a damaged
+    // one as damaged (row 1316, continuation 9). Qt's PNG reader has no size left after its read failed, and a picture of 16
+    // bits a channel takes eight bytes a pixel: with four this one would seem to fit.
+    void tooLargeOrDamaged_data()
+    {
+        QTest::addColumn<QByteArray>("format");
+        QTest::addColumn<QImage::Format>("pixels");
+        QTest::addColumn<QSize>("size");
+        QTest::addColumn<int>("rest"); // what a damaged copy keeps, in bytes, 0: half
+        QTest::newRow("PNG, 8 bits") << QByteArray("png") << QImage::Format_RGB32 << QSize(1200, 400) << 0;
+        QTest::newRow("PNG, 16 bits") << QByteArray("png") << QImage::Format_RGBX64 << QSize(640, 256) << 0;
+        QTest::newRow("JPEG") << QByteArray("jpg") << QImage::Format_RGB32 << QSize(1200, 400) << 300;
+        QTest::newRow("WebP") << QByteArray("webp") << QImage::Format_RGB32 << QSize(1200, 400) << 0;
+        QTest::newRow("TIFF") << QByteArray("tif") << QImage::Format_RGB32 << QSize(1200, 400) << 0;
+        QTest::newRow("BMP") << QByteArray("bmp") << QImage::Format_RGB32 << QSize(1200, 400) << 40;
+    }
+    void tooLargeOrDamaged()
+    {
+        QFETCH(QByteArray, format);
+        QFETCH(QImage::Format, pixels);
+        QFETCH(QSize, size);
+        QFETCH(int, rest);
+        QVERIFY2(QImageWriter::supportedImageFormats().contains(format), "Qt's image format plugins (qt6-image-formats-plugins) are needed");
+        const QString path = dir.filePath(QStringLiteral("large-%1.%2").arg(int(pixels)).arg(QString::fromLatin1(format)));
+        QVERIFY(realPair().scaled(size, Qt::IgnoreAspectRatio, Qt::SmoothTransformation).convertToFormat(pixels).save(path));
+        const int limit = QImageReader::allocationLimit();
+        const auto back = qScopeGuard([limit, &path] {
+            QImageReader::setAllocationLimit(limit);
+            Picture::setFileChoice(path, {});
+        });
+        const QString large = QStringLiteral("The picture, %1 by %2 pixels, is larger than this program can read.").arg(size.width()).arg(size.height());
+        QString problem;
+        QImageReader::setAllocationLimit(1);
+        QVERIFY(Picture::load(path, {}, OutputMode::Stereo, &problem).original.isNull());
+        QVERIFY2(problem.startsWith(large), qPrintable(problem));
+        if (format == "png" || format == "jpg") {
+            Picture::Options packing;
+            packing.inputLayout = Picture::Layout::SideBySide;
+            QVERIFY(Picture::setFileChoice(path, packing) && Picture::setFileViewSize(path, Picture::ViewSize::Full));
+            const Picture::SaveResult saved = Picture::saveFileChoice(path);
+            QVERIFY2(!saved.success && saved.error.startsWith(large), qPrintable(saved.error));
+            QVERIFY(Picture::setFileChoice(path, {}));
+        }
+        QImageReader::setAllocationLimit(limit);
+        QVERIFY(!Picture::load(path, {}, OutputMode::Stereo, &problem).original.isNull());
+        // the same file cut short, within the limit
+        QVERIFY(QFile::resize(path, rest ? rest : QFileInfo(path).size() / 2));
+        QVERIFY(Picture::load(path, {}, OutputMode::Stereo, &problem).original.isNull());
+        QVERIFY2(problem.startsWith(QStringLiteral("The picture could not be read: ")) && problem.endsWith(QStringLiteral(". The file may be damaged.")), qPrintable(problem));
     }
 
     // A JPEG XL or a HEIF turned by its orientation, unmarked, is judged as it is shown (row 1318): its shape and its halves after the

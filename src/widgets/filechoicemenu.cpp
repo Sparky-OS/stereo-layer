@@ -162,6 +162,12 @@ void FileChoiceMenu::setFiles(const QStringList &paths, Content content, const Q
     d->list->setFiles(paths, content == Content::Video, shownAsPair);
 }
 
+void FileChoiceMenu::setFiles(
+    const QStringList &paths, Content content, const QStringList &shownAsPair, const QStringList &otherKind, const QStringList &leftOut)
+{
+    d->list->setFiles(paths, content == Content::Video, shownAsPair, otherKind, leftOut);
+}
+
 Enable3DAction::Enable3DAction(QObject *parent)
     : QAction(FileChoiceList::enable3DText(), parent)
 {

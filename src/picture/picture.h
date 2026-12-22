@@ -191,6 +191,8 @@ public:
     // $XDG_CACHE_HOME/thumbnails/<size>/<MD5 of the URI>.png), so the next request makes them again.
     static void dropThumbnails(const QString &path);
 
+    // success: the file was written. error says why it was not, or, with success, that the file carries the correction but the
+    // choice kept for it could not be removed from the store: the picture is then shown with both, and the person is told.
     struct SaveResult {
         bool success = false;
         QString error;

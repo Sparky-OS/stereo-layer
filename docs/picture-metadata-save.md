@@ -2,7 +2,7 @@
 
 Call `Stereo::Picture::saveCorrection(path, options)` only after the person accepts **Save to file**.
 It never runs during loading. The caller owns its per-file settings: on success clear the saved packing, eye order and swap;
-on failure keep them and show `SaveResult::error`. The old shared swap xattr is consumed on success.
+on failure keep them; show `SaveResult::error` whenever it is not empty. The old shared swap xattr is consumed on success.
 
 `Options::inputLayout` / `inputOrder` select an absolute interpretation, overriding an incorrect declaration.
 `None` means use the current declaration or normal picture policy. `swapEyes` reverses that interpretation;
@@ -17,8 +17,9 @@ const auto saved = Stereo::Picture::saveCorrection(path, correction); // person'
 if (saved.success) {
     clearPerFileCorrection(); // application's existing settings store
     reloadPicture();
-} else {
-    showError(saved.error);
+}
+if (!saved.error.isEmpty()) {
+    showError(saved.error); // not saved and why, or saved with a kept choice that could not be removed
 }
 ```
 
@@ -87,6 +88,7 @@ as before.
 This is not a JPS restriction or a need for DQT; APP3 insertion itself has no DQT dependency.
 Symbolic links are refused. A file the caller has no permission to write (`faccessat()` with `AT_EACCESS`) is refused with that
 reason, although replacing it by rename needs only its folder: read-only is the person's mark on the file. A hard-link path is atomically replaced; other hard links retain the original inode.
+A file that was written while the choice kept for it could not be removed (the store cannot be written) gives `success` with an `error`: the file is not rolled back, the picture is shown with both until the choice is removed, and the caller tells the person so.
 The operation keeps the file contents and metadata in memory; it targets photographs, not arbitrarily large data streams.
 
 A PNG goes through the same transaction: only its sTER chunk changes, the candidate is read back and shown through the

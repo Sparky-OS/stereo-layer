@@ -67,6 +67,12 @@ public:
     // setContent(), setFiles() and setFilesShownAsPair() in one: the per-file store is read once, not three times. For a
     // program that fills the menu for many files, best when the menu is about to be shown.
     void setFiles(const QStringList &paths, Content content, const QStringList &shownAsPair);
+    // The same for pictures and videos selected together (row 1316). content is the kind of the first file and decides the
+    // list; otherKind names the files among paths that are of the other kind, so that each act treats a file as what it is: a
+    // packing only a video has is not given to a picture, a correction is not saved into a video, and failed() names that file
+    // with the reason. leftOut are the further pictures and videos of the selection the program shows flat and offers no
+    // menu for: a packing chosen for the others is not given to them, and failed() says so.
+    void setFiles(const QStringList &paths, Content content, const QStringList &shownAsPair, const QStringList &otherKind, const QStringList &leftOut);
 
     // The packings the program cannot show in 3D where this menu is: their entries stay and say that one view is
     // shown here. None by default.
@@ -80,7 +86,9 @@ Q_SIGNALS:
     void changed(const QStringList &paths);
     // Choices could not be kept, or saves were refused: once for each act of the person, after changed(). message says which
     // file, why and what was kept, a line ('\n') for each file, so a program shows it in a place that keeps line breaks and
-    // that one message fills at a time. More than six files are shortened to five and the number of the rest (row 1316).
+    // that one message fills at a time. More than six files are shortened to five and the number of the rest (row 1316). A file
+    // is named so that any label shows it: a long name shortened in the middle, no line break in it, and nothing a label takes
+    // for a tag; the log category org.sparky.stereo.picture has each file's path and reason whole.
     void failed(const QString &message);
 
 private:

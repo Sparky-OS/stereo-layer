@@ -573,6 +573,23 @@ Picture::Options withFileChoice(const QString &path, const Picture::Options &cal
 }
 }
 
+namespace
+{
+// Why the store did not take what a person chose for a file: the sentence says what stands in the way, the log where
+QString notKept(const QByteArray &name, int code)
+{
+    char entry[4096] = "";
+    stereo_policy_file_choice_entry(name.constData(), entry, sizeof(entry));
+    qCWarning(qLcPicture).noquote().nospace() << QFile::decodeName(name) << ": its choice could not be kept in " << QFile::decodeName(entry) << ": " << strerror(code);
+    if (name.contains('\n') || QFileInfo(QFile::decodeName(name)).canonicalFilePath().contains(QLatin1Char('\n'))) {
+        // the store is a list with a line for each file, by its real path (stereo_policy_set_file_choice())
+        return QCoreApplication::translate("Stereo::Picture",
+            "A choice cannot be kept for this file, because its name, or the name of a folder it is in, holds a line break. Rename it, then choose again.");
+    }
+    return QCoreApplication::translate("Stereo::Picture", "The choice for this file cannot be kept: %1.").arg(QString::fromLocal8Bit(strerror(code)));
+}
+}
+
 Picture::Options Picture::fileChoice(const QString &path)
 {
     Options choice = storedChoice(path);
@@ -605,10 +622,7 @@ bool Picture::setFileChoice(const QString &path, const Options &choice, QString 
     if (stereo_policy_set_file_choice(name.constData(), &stored) != 0) {
         const int code = errno;
         if (error) {
-            char entry[4096] = "";
-            stereo_policy_file_choice_entry(name.constData(), entry, sizeof(entry));
-            *error = QCoreApplication::translate("Stereo::Picture", "The choice for this file cannot be kept in %1: %2.")
-                         .arg(QFile::decodeName(entry), QString::fromLocal8Bit(strerror(code)));
+            *error = notKept(name, code);
         }
         return false;
     }
@@ -628,10 +642,7 @@ bool Picture::adoptSwapEyes(const QString &path, bool swap, QString *error)
     if (has < 0 || stereo_policy_set_file_choice(name.constData(), &stored) != 0) {
         const int code = errno;
         if (error) {
-            char entry[4096] = "";
-            stereo_policy_file_choice_entry(name.constData(), entry, sizeof(entry));
-            *error = QCoreApplication::translate("Stereo::Picture", "The choice for this file cannot be kept in %1: %2.")
-                         .arg(QFile::decodeName(entry), QString::fromLocal8Bit(strerror(code)));
+            *error = notKept(name, code);
         }
         return false;
     }
@@ -717,21 +728,29 @@ void sayProblem(const Problem &why, QString *problem)
     }
 }
 
+// Qt's words for an error, closed as a sentence
+QString asSentence(const QString &words) { return words.endsWith(QLatin1Char('.')) ? words : words + QLatin1Char('.'); }
+
 Problem notOpened(const QFile &file)
 {
     return {QStringLiteral("%1 could not be opened: %2").arg(file.fileName(), file.errorString()),
-        QCoreApplication::translate("Stereo::Picture", "The picture could not be opened: %1").arg(file.errorString())};
+        QCoreApplication::translate("Stereo::Picture", "The picture could not be opened: %1").arg(asSentence(file.errorString()))};
 }
 
 Problem notDecoded(const QString &path, const QImageReader &reader)
 {
     QString why = QStringLiteral("%1 could not be decoded: %2").arg(path, reader.errorString());
-    QString person = QCoreApplication::translate("Stereo::Picture", "The picture could not be read: %1 The file may be damaged.")
-                         .arg(reader.errorString().endsWith(QLatin1Char('.')) ? reader.errorString() : reader.errorString() + QLatin1Char('.'));
-    if (const QSize size = reader.size(); size.isValid()) {
-        // what a decode takes at the least, four bytes a pixel, against what this program's readers may take (0: no limit)
+    QString person = QCoreApplication::translate("Stereo::Picture", "The picture could not be read: %1 The file may be damaged.").arg(asSentence(reader.errorString()));
+    // The size and the depth of the picture come from its header, read anew: after a read that failed, a format's reader may
+    // have neither left (Qt's PNG reader, row 1316)
+    QImageReader header(path, reader.format());
+    if (const QSize size = header.size(); size.isValid()) {
+        // what a decode takes: the picture's pixels at their own depth (Qt's 32 bits where the reader does not say), against
+        // what this program's readers may take (0: no limit)
+        const QImage::Format format = header.imageFormat();
+        const qint64 depth = format == QImage::Format_Invalid ? 32 : QImage(1, 1, format).depth();
         const qint64 limit = QImageReader::allocationLimit();
-        if (limit > 0 && qint64(size.width()) * size.height() * 4 > limit * 1024 * 1024) {
+        if (limit > 0 && qint64(size.width()) * size.height() * depth / 8 > limit * 1024 * 1024) {
             person = QCoreApplication::translate("Stereo::Picture",
                 "The picture, %1 by %2 pixels, is larger than this program can read. Save a smaller copy with a picture editor and use the copy.")
                          .arg(size.width())
@@ -1682,10 +1701,7 @@ bool Picture::setFileViewSize(const QString &path, ViewSize size, QString *error
     if (stereo_policy_set_file_views(name.constData(), views) != 0) {
         const int code = errno;
         if (error) {
-            char entry[4096] = "";
-            stereo_policy_file_choice_entry(name.constData(), entry, sizeof(entry));
-            *error = QCoreApplication::translate("Stereo::Picture", "The choice for this file cannot be kept in %1: %2.")
-                         .arg(QFile::decodeName(entry), QString::fromLocal8Bit(strerror(code)));
+            *error = notKept(name, code);
         }
         return false;
     }

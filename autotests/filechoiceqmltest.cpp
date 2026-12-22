@@ -9,6 +9,7 @@
 #include <QDBusConnection>
 #include <QDBusMessage>
 #include <QDir>
+#include <QDirIterator>
 #include <QFile>
 #include <QImageReader>
 #include <QQmlComponent>
@@ -18,6 +19,7 @@
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTest>
+#include <QTextDocument>
 #include <QTranslator>
 #include <memory>
 #include <sys/inotify.h>
@@ -60,6 +62,86 @@ QAction *entry(const QMenu &menu, const QString &text)
     }
     return nullptr;
 }
+
+// The folders of the per-file store without write permission for as long as this lives: a choice can be read, none kept or removed
+class StoreLocked
+{
+    QStringList m_folders;
+
+public:
+    StoreLocked()
+    {
+        const QString root = qEnvironmentVariable("XDG_STATE_HOME") + QStringLiteral("/stereo-policy");
+        m_folders << root;
+        QDirIterator folders(root, QDir::Dirs | QDir::NoDotAndDotDot, QDirIterator::Subdirectories);
+        while (folders.hasNext()) {
+            m_folders << folders.next();
+        }
+        for (const QString &folder : std::as_const(m_folders)) {
+            QFile::setPermissions(folder, QFile::ReadOwner | QFile::ExeOwner);
+        }
+    }
+    ~StoreLocked()
+    {
+        for (const QString &folder : std::as_const(m_folders)) {
+            QFile::setPermissions(folder, QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
+        }
+    }
+    Q_DISABLE_COPY(StoreLocked)
+};
+
+// One of the menu's two faces on a list of files, opened: the entries chosen by their words, and what it says
+class Face
+{
+    FileChoice m_qml;
+    FileChoiceMenu m_menu;
+    bool m_isQml;
+
+public:
+    QStringList told, changed;
+    Face(bool qml, const QStringList &files)
+        : m_isQml(qml)
+    {
+        const auto tell = [this](const QString &message) { told << message; };
+        const auto change = [this](const QStringList &paths) { changed << paths; };
+        QObject::connect(&m_qml, &FileChoice::failed, &m_qml, tell);
+        QObject::connect(&m_qml, &FileChoice::changed, &m_qml, change);
+        QObject::connect(&m_menu, &FileChoiceMenu::failed, &m_menu, tell);
+        QObject::connect(&m_menu, &FileChoiceMenu::changed, &m_menu, change);
+        if (qml) {
+            QList<QUrl> urls;
+            for (const QString &file : files) {
+                urls << QUrl::fromLocalFile(file);
+            }
+            m_qml.setSources(urls);
+            (void)m_qml.saveEnabled(); // read by the menu's entry as it is shown
+            (void)m_qml.viewSizeOffered();
+        } else {
+            m_menu.setFiles(files);
+            Q_EMIT m_menu.aboutToShow();
+        }
+    }
+    void swap() { m_isQml ? m_qml.setSwapEyes(!m_qml.swapEyes()) : m_menu.swapEyesAction()->trigger(); }
+    void save() { m_isQml ? m_qml.save() : entry(m_menu, m_qml.saveText())->trigger(); }
+    void half() { m_isQml ? m_qml.setHalfViews(true) : entry(m_menu, m_qml.halfViewsText())->trigger(); }
+    void automatic()
+    {
+        if (m_isQml) {
+            m_qml.choose(QStringLiteral("automatic"));
+        } else {
+            entry(m_menu, QStringLiteral("Automatic"))->trigger();
+        }
+    }
+    void sideBySide()
+    {
+        if (m_isQml) {
+            m_qml.choose(QStringLiteral("sideBySideLeftFirst"));
+        } else {
+            entry(m_menu, QStringLiteral("Side by side, left eye first"))->trigger();
+        }
+    }
+    QString toldAll() const { return QStringLiteral("told: ") + told.join(QStringLiteral(" // ")); }
+};
 
 QImage barkPair()
 {
@@ -804,9 +886,7 @@ private Q_SLOTS:
         QFETCH(QString, name);
         QFETCH(QString, act);
         QFETCH(QString, reason);
-        if (geteuid() == 0) {
-            QSKIP("the superuser can read and write every file");
-        }
+        QVERIFY2(geteuid() != 0, "run this as an ordinary user: the superuser can read and write every file, and nothing would be proved");
         Picture::Options swap;
         swap.swapEyes = true;
         for (const bool qml : {false, true}) {
@@ -895,6 +975,323 @@ private Q_SLOTS:
             QVERIFY(Picture::setFileChoice(path, {}));
         }
     }
+
+    // Row 1316, continuation 9: the act's one message stands any file name. A long name is shortened in the middle, a name with
+    // markup or a line break stays one line of plain text, wherever the file stands in the list, and the other files' lines are
+    // whole. A label takes a text for rich text by its first line (Qt::mightBeRichText()) and is as wide as its longest word.
+    void anyFileNameInTheMessage_data()
+    {
+        QTest::addColumn<QString>("name");
+        QTest::addColumn<QString>("shown"); // word joiners left out
+        const QString wide(220, QLatin1Char('W')), accents = QStringLiteral("e\u0301").repeated(60);
+        QTest::newRow("long") << wide + QStringLiteral(".bmp") << wide.first(24) + QChar(0x2026) + wide.first(11) + QStringLiteral(".bmp");
+        QTest::newRow("long, two code points a character") << accents + QStringLiteral(".bmp")
+            << accents.first(48) + QChar(0x2026) + accents.first(22) + QStringLiteral(".bmp");
+        QTest::newRow("forty") << QString(36, QLatin1Char('m')) + QStringLiteral(".bmp") << QString(36, QLatin1Char('m')) + QStringLiteral(".bmp");
+        QTest::newRow("a tag") << QStringLiteral("a <b>scan<b> &amp;.bmp") << QStringLiteral("a <b>scan<b> &amp;.bmp");
+        QTest::newRow("a tag first") << QStringLiteral("<img>.bmp") << QStringLiteral("<img>.bmp");
+        QTest::newRow("an entity") << QStringLiteral("x &lt;.bmp") << QStringLiteral("x &lt;.bmp");
+        QTest::newRow("a line break") << QStringLiteral("new\nline.bmp") << QStringLiteral("new line.bmp");
+    }
+
+    void anyFileNameInTheMessage()
+    {
+        QFETCH(QString, name);
+        QFETCH(QString, shown);
+        QTemporaryDir folder(QDir::currentPath() + QStringLiteral("/names-XXXXXX"));
+        const QString odd = folder.filePath(name), first = folder.filePath(QStringLiteral("first.bmp")), last = folder.filePath(QStringLiteral("last.bmp"));
+        for (const QString &path : {odd, first, last}) {
+            QFile file(path);
+            QVERIFY(file.open(QIODevice::WriteOnly) && file.write("BM no picture") > 0);
+        }
+        // the store names a file on a line of its own: a name with a line break is refused where the choice is made
+        const bool line = name.contains(QLatin1Char('\n'));
+        Picture::Options swap;
+        swap.swapEyes = true;
+        QVERIFY(Picture::setFileChoice(first, swap) && Picture::setFileChoice(last, swap) && (line || Picture::setFileChoice(odd, swap)));
+        for (const bool qml : {false, true}) {
+            for (const int place : {0, 1, 2}) {
+                QStringList files{first, last};
+                files.insert(place, odd);
+                Face face(qml, files);
+                if (line) {
+                    const StoreLocked locked;
+                    face.sideBySide();
+                } else {
+                    face.save();
+                }
+                QCOMPARE(face.told.size(), 1);
+                const QString message = face.told.first();
+                const QStringList lines = message.split(QLatin1Char('\n'));
+                QVERIFY2(lines.size() == 3, qPrintable(message));
+                QVERIFY2(!Qt::mightBeRichText(message), qPrintable(message));
+                QString said = lines.at(place);
+                said.remove(QChar(0x2060));
+                QVERIFY2(said.startsWith(shown + (line ? QLatin1String(": ") : QLatin1String(" was not changed"))), qPrintable(said));
+                for (int other = 0; other < 3; ++other) {
+                    QVERIFY(other == place || lines.at(other).startsWith(QLatin1String("first.bmp")) || lines.at(other).startsWith(QLatin1String("last.bmp")));
+                }
+                if (line) {
+                    QVERIFY2(said.contains(QStringLiteral("holds a line break. Rename it, then choose again.")), qPrintable(said));
+                }
+                QVERIFY2(!message.contains(folder.path()) && !message.contains(QStringLiteral("stereo-policy")), qPrintable(message));
+            }
+        }
+        for (const QString &path : {first, last, odd}) {
+            Picture::setFileChoice(path, {});
+        }
+    }
+
+    // One file selected by two names, a picture and a link to it, or one path twice, is asked and told of once in an act
+    void oneFileByTwoNames_data()
+    {
+        QTest::addColumn<QStringList>("names");
+        QTest::addColumn<bool>("saved");
+        const QString target = QStringLiteral("target.jpg"), link = QStringLiteral("link.jpg"), other = QStringLiteral("other-link.jpg");
+        QTest::newRow("the picture, then its link") << QStringList{target, link} << true;
+        QTest::newRow("the link, then its picture") << QStringList{link, target} << true;
+        QTest::newRow("one path twice") << QStringList{target, target} << true;
+        QTest::newRow("two links, the picture not selected") << QStringList{link, other} << false;
+    }
+
+    void oneFileByTwoNames()
+    {
+        QFETCH(QStringList, names);
+        QFETCH(bool, saved);
+        for (const bool qml : {false, true}) {
+            QTemporaryDir folder(QDir::currentPath() + QStringLiteral("/twice-XXXXXX"));
+            const QString target = folder.filePath(QStringLiteral("target.jpg"));
+            QVERIFY(writePicture(target, barkPair(), 1));
+            QVERIFY(QFile::link(target, folder.filePath(QStringLiteral("link.jpg"))) && QFile::link(target, folder.filePath(QStringLiteral("other-link.jpg"))));
+            QStringList files;
+            for (const QString &name : names) {
+                files << folder.filePath(name);
+            }
+            QStringList unique = files;
+            unique.removeDuplicates();
+            Face face(qml, files);
+            face.swap();
+            QVERIFY2(face.told.isEmpty() && Picture::fileChoice(target).swapEyes, qPrintable(face.toldAll()));
+            // the program shows every selected name again: their thumbnails are of one file
+            QCOMPARE(QSet<QString>(face.changed.cbegin(), face.changed.cend()), QSet<QString>(unique.cbegin(), unique.cend()));
+            QCOMPARE(face.changed.size(), unique.size());
+            face.changed.clear();
+            const QByteArray before = bytesOf(target);
+            face.save();
+            if (saved) {
+                QVERIFY2(face.told.isEmpty(), qPrintable(face.toldAll()));
+                QCOMPARE(face.changed.size(), unique.size());
+                QVERIFY(bytesOf(target) != before && !Picture::hasFileChoice(target));
+            } else {
+                QVERIFY2(face.told.size() == 1 && !face.told.first().contains(QLatin1Char('\n')) && face.told.first().startsWith(names.first() + QLatin1Char(' '))
+                        && face.told.first().contains(QStringLiteral("This is a link to the picture")), qPrintable(face.toldAll()));
+                QVERIFY(bytesOf(target) == before && Picture::fileChoice(target).swapEyes);
+            }
+            QVERIFY(QFileInfo(folder.filePath(QStringLiteral("link.jpg"))).isSymLink());
+            QVERIFY(Picture::setFileChoice(target, {}));
+        }
+    }
+
+    // A save that writes the file and cannot remove what was kept for it says so, and what it tells the person to do ends it
+    void aKeptChoiceThatStays()
+    {
+        QVERIFY2(geteuid() != 0, "run this as an ordinary user: the superuser can write into every folder");
+        for (const bool qml : {false, true}) {
+            const QString path = m_dir.filePath(QStringLiteral("stays-%1.jpg").arg(qml));
+            QVERIFY(writePicture(path, barkPair(), 1));
+            Picture::Options swap;
+            swap.swapEyes = true;
+            QVERIFY(Picture::setFileChoice(path, swap));
+            const QImage left = Picture::load(path, {}, OutputMode::Stereo).left;
+            const QByteArray before = bytesOf(path);
+            Face face(qml, {path});
+            {
+                const StoreLocked locked;
+                face.save();
+            }
+            QVERIFY(bytesOf(path) != before);
+            QCOMPARE(face.changed, QStringList{path});
+            QVERIFY2(face.told.size() == 1 && face.told.first().startsWith(QFileInfo(path).fileName() + QStringLiteral(": The file carries the correction now"))
+                    && face.told.first().contains(QStringLiteral("could not be removed: Permission denied. ")), qPrintable(face.toldAll()));
+            // it is as the sentence says: the kept swap is applied over the file's own
+            QVERIFY(Picture::fileChoice(path).swapEyes);
+            QVERIFY(Picture::load(path, {}, OutputMode::Stereo).left != left);
+            // and the way out it names
+            face.automatic();
+            face.swap();
+            QCOMPARE(face.told.size(), 1);
+            QVERIFY(!Picture::hasFileChoice(path));
+            QCOMPARE(Picture::load(path, {}, OutputMode::Stereo).left, left);
+        }
+    }
+
+    // Outside the save too, a click that changes nothing says why (row 1316, continuation 9); one that finds things as the
+    // person asked for them already stays silent
+    void noClickWithoutAnAnswer()
+    {
+        for (const bool qml : {false, true}) {
+            const QString path = m_dir.filePath(QStringLiteral("answer-%1.jpg").arg(qml)), name = QFileInfo(path).fileName();
+            QVERIFY(writePicture(path, barkPair(), 1));
+            Picture::Options flat, packing, swapped;
+            flat.view = Picture::View::Mono;
+            packing.inputLayout = Picture::Layout::SideBySide;
+            swapped.swapEyes = true;
+            {
+                Face face(qml, {path});
+                QVERIFY(Picture::setFileChoice(path, flat)); // by another program, while the menu stands open
+                face.swap();
+                QVERIFY2(face.told.size() == 1 && face.told.first().startsWith(QStringLiteral("The eyes of %1 were not swapped: it is set to \"Not 3D\".").arg(name)),
+                    qPrintable(face.toldAll()));
+                QVERIFY(face.changed.isEmpty() && !Picture::fileChoice(path).swapEyes);
+                QVERIFY(Picture::setFileChoice(path, {}));
+            }
+            {
+                Face face(qml, {path});
+                QVERIFY(Picture::setFileChoice(path, swapped));
+                face.swap();
+                QVERIFY2(face.told.isEmpty() && Picture::fileChoice(path).swapEyes, qPrintable(face.toldAll()));
+            }
+            QVERIFY(Picture::setFileChoice(path, packing));
+            {
+                Face face(qml, {path});
+                QVERIFY(Picture::setFileChoice(path, {}));
+                face.half();
+                QVERIFY2(face.told.size() == 1 && face.told.first().startsWith(QStringLiteral("The size of the views was not changed for %1. It can be chosen only").arg(name)),
+                    qPrintable(face.toldAll()));
+                QVERIFY(face.changed.isEmpty());
+            }
+            QVERIFY(Picture::setFileChoice(path, packing));
+            {
+                Face face(qml, {path});
+                QVERIFY(QFile::remove(path));
+                face.half();
+                QCOMPARE(face.told, QStringList{QStringLiteral("The size of the views was not changed for %1: the file is not there any more.").arg(name)});
+            }
+        }
+    }
+
+    // The store that cannot be written is told of by every act that writes it, each file named; and so is each of several
+    // files whose choice another program cleared
+    void eachOfSeveralIsTold()
+    {
+        QVERIFY2(geteuid() != 0, "run this as an ordinary user: the superuser can write into every folder");
+        for (const bool qml : {false, true}) {
+            QStringList files;
+            Picture::Options packing;
+            packing.inputLayout = Picture::Layout::SideBySide;
+            for (const char *name : {"several-a.jpg", "several-b.jpg"}) {
+                files << m_dir.filePath(QString::fromLatin1(name));
+                QVERIFY(writePicture(files.last(), barkPair(), 1) && Picture::setFileChoice(files.last(), packing));
+            }
+            const auto both = [](const Face &face, const QString &reason) {
+                const QStringList lines = face.told.value(0).split(QLatin1Char('\n'));
+                return face.told.size() == 1 && lines.size() == 2 && lines.first().startsWith(QLatin1String("several-a.jpg")) && lines.last().startsWith(QLatin1String("several-b.jpg"))
+                    && lines.first().contains(reason) && lines.last().contains(reason) && face.changed.isEmpty();
+            };
+            {
+                Face face(qml, files);
+                {
+                    const StoreLocked locked;
+                    face.half();
+                }
+                QVERIFY2(both(face, QStringLiteral("The choice for this file cannot be kept: Permission denied.")), qPrintable(face.toldAll()));
+                QCOMPARE(Picture::fileViewSize(files.first()), Picture::ViewSize::Full);
+            }
+            {
+                Face face(qml, files);
+                {
+                    const StoreLocked locked;
+                    face.swap();
+                }
+                QVERIFY2(both(face, QStringLiteral("The choice for this file cannot be kept: Permission denied.")), qPrintable(face.toldAll()));
+                QVERIFY(!Picture::fileChoice(files.first()).swapEyes);
+            }
+            {
+                Face face(qml, files);
+                for (const QString &file : std::as_const(files)) {
+                    QVERIFY(Picture::setFileChoice(file, {}));
+                }
+                face.save();
+                QVERIFY2(both(face, QStringLiteral("it has no 3D correction to save any more")), qPrintable(face.toldAll()));
+            }
+        }
+    }
+
+    // API 1.26.6 begins
+    // Pictures and videos selected together (row 1316): the list is the first file's kind, and each file gets the act as what
+    // it is, or is named with the reason; what the program shows flat and has no list for is named when a packing is chosen
+    void picturesAndVideosTogether()
+    {
+        const QString pair = m_dir.filePath(QStringLiteral("mixed-pair.jpg")), video = m_dir.filePath(QStringLiteral("mixed-film.mkv")),
+                      flat = m_dir.filePath(QStringLiteral("mixed-flat.mkv"));
+        QVERIFY(writePicture(pair, barkPair(), 1));
+        for (const QString &path : {video, flat}) {
+            QFile file(path);
+            QVERIFY(file.open(QIODevice::WriteOnly) && file.write(QByteArray::fromHex("1a45dfa3") + QByteArray(200, 'v')) > 0);
+        }
+        for (const bool videoFirst : {false, true}) {
+            FileChoiceMenu menu;
+            QStringList told;
+            connect(&menu, &FileChoiceMenu::failed, this, [&told](const QString &message) {
+                told << message.split(QLatin1Char('\n'));
+            });
+            const auto open = [&] {
+                told.clear();
+                menu.setFiles(videoFirst ? QStringList{video, pair} : QStringList{pair, video}, videoFirst ? FileChoiceMenu::Content::Video : FileChoiceMenu::Content::Picture,
+                    {pair, video}, {videoFirst ? pair : video}, {flat});
+                Q_EMIT menu.aboutToShow();
+            };
+            const QString flatSaid = QStringLiteral("mixed-flat.mkv was not changed: it is shown flat here.");
+            open();
+            entry(menu, QStringLiteral("Top and bottom, left eye first"))->trigger();
+            QCOMPARE(Picture::fileChoice(pair).inputLayout, Picture::Layout::TopAndBottom);
+            QCOMPARE(Picture::fileChoice(video).inputLayout, Picture::Layout::TopAndBottom);
+            QVERIFY2(told.size() == 1 && told.first().startsWith(flatSaid), qPrintable(told.join(QLatin1Char('\n'))));
+            QVERIFY(!Picture::hasFileChoice(flat));
+            open();
+            menu.swapEyesAction()->trigger();
+            QVERIFY(told.isEmpty() && Picture::fileChoice(pair).swapEyes && Picture::fileChoice(video).swapEyes);
+            menu.swapEyesAction()->trigger();
+            open();
+            entry(menu, QStringLiteral("Automatic"))->trigger();
+            QVERIFY2(told.isEmpty() && !Picture::hasFileChoice(pair) && !Picture::hasFileChoice(video), qPrintable(told.join(QLatin1Char('\n'))));
+            // a packing only a video has
+            open();
+            QAction *frames = nullptr;
+            const QList<QAction *> all = menu.findChildren<QAction *>();
+            for (QAction *action : all) {
+                if (!frames && action->text().startsWith(QLatin1String("Frames in turn"))) {
+                    frames = action;
+                }
+            }
+            QVERIFY(frames);
+            QCOMPARE(frames->isVisible(), videoFirst);
+            if (videoFirst) {
+                frames->trigger();
+                QVERIFY(Picture::hasFileChoice(video) && !Picture::hasFileChoice(pair));
+                QVERIFY2(told.size() == 2 && told.first().startsWith(QStringLiteral("mixed-pair.jpg was not changed: this arrangement of the views is for videos only"))
+                        && told.last().startsWith(flatSaid), qPrintable(told.join(QLatin1Char('\n'))));
+            }
+            // the size of the views and the save
+            Picture::Options packing;
+            packing.inputLayout = Picture::Layout::SideBySide;
+            QVERIFY(Picture::setFileChoice(pair, packing) && Picture::setFileChoice(video, packing));
+            if (!videoFirst) {
+                open();
+                entry(menu, FileChoice().halfViewsText())->trigger();
+                QCOMPARE(Picture::fileViewSize(pair), Picture::ViewSize::Half);
+                QVERIFY2(told.size() == 1 && told.first().startsWith(QStringLiteral("The size of the views was not changed for mixed-film.mkv.")), qPrintable(told.join(QLatin1Char('\n'))));
+                QVERIFY(Picture::setFileViewSize(pair, Picture::ViewSize::Full));
+            }
+            open();
+            entry(menu, FileChoice().saveText())->trigger();
+            QVERIFY2(told.size() == 1 && told.first().startsWith(QStringLiteral("mixed-film.mkv was not changed and its correction is kept: A correction can be saved into pictures only")),
+                qPrintable(told.join(QLatin1Char('\n'))));
+            QVERIFY(!Picture::hasFileChoice(pair) && Picture::hasFileChoice(video));
+            QVERIFY(Picture::setFileChoice(video, {}) && writePicture(pair, barkPair(), 1));
+        }
+    }
+    // API 1.26.6 ends
 
     // What the refusal of a picture stored turned tells the person to do gives a file that is saved
     void theUprightCopyIsSaved()
@@ -987,6 +1384,9 @@ private Q_SLOTS:
         }
         QCOMPARE(told.size(), 1);
         const int refused = act == QLatin1String("choose") ? files + 1 : files;
+        // the rest is said from two files on: one more file takes the line that would say so, so six are all named
+        QVERIFY2(!told.first().contains(QStringLiteral("1 more file")), qPrintable(told.first()));
+        QCOMPARE(told.first().contains(QStringLiteral("more files")), refused > 6);
         const QStringList told1 = told.first().split(QLatin1Char('\n'));
         const int shown = refused > 6 ? 6 : refused;
         QVERIFY2(told1.size() == shown && (act == QLatin1String("choose") || shown == lines), qPrintable(told.first()));

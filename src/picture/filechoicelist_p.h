@@ -71,6 +71,10 @@ public:
     void setPairFiles(const QStringList &paths);
     // The files, their kind and the program's word per file at once: the store is read once for the three
     void setFiles(const QStringList &paths, bool video, const QStringList &pairs);
+    // The same for a selection of pictures and videos together: video is the kind of the first file, which decides the list
+    // shown, others are the files of the other kind among paths, and leftOut are further files of the selection the program
+    // shows flat and offers no list for: they are given no packing, and each is named with that reason when one is chosen
+    void setFiles(const QStringList &paths, bool video, const QStringList &pairs, const QStringList &others, const QStringList &leftOut);
     void setShownAsOneView(const QList<Picture::Layout> &layouts);
     QList<Picture::Layout> shownAsOneView() const;
 
@@ -99,11 +103,13 @@ public:
     // once for the act, for those that could not be: one message with a line for each file (tell()).
     void choose(int index);
     void setSwapEyes(bool swap);
-    // Keeps half (true) or full size views for every file whose views have a size to choose
+    // Keeps half (true) or full size views for every file whose views have a size to choose; one that has none (any more) is
+    // named in failed() with the reason
     void setHalfViews(bool half);
     // Writes each file's correction into the file; a file that keeps a choice and was not written is named in failed()
     // with the reason, one file as several, and keeps its choice; one whose choice another program took away since the
-    // save was offered is named too
+    // save was offered is named too, and so is one that was written but whose kept choice could not be removed.
+    // In every act a file selected by two names (a picture and a link to it) is one file: acted on and told of once.
     void save();
     // Reads the store again (another program may have changed it)
     void refresh();
@@ -114,8 +120,14 @@ Q_SIGNALS:
     void failed(const QString &message);
 
 private:
+    // What a person is told of a file, and the file itself for the log
+    struct Reason {
+        QString file;
+        QString said;
+    };
     // failed() for the whole act: the reasons, a line for each file, in one message
-    void tell(const QStringList &reasons);
+    void tell(const QList<Reason> &reasons);
+    bool isVideo(const QString &file) const;
     QList<Entry> m_entries;
     QStringList m_files;
     QList<Picture::Layout> m_oneView;
@@ -134,6 +146,9 @@ private:
     bool m_pair = true;
     QSet<QString> m_pairFiles;
     bool m_pairFilesGiven = false;
+    // the files of the other kind than m_video says, and those of the selection the program has no list for
+    QSet<QString> m_others;
+    QStringList m_leftOut;
     bool m_swapEnabled = false;
     bool m_swapChecked = false;
     mutable bool m_saveKnown = false;
