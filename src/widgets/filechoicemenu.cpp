@@ -21,7 +21,7 @@ struct FileChoiceMenu::Private {
     QAction *firstGroup = nullptr;
     QAction *halfViews = nullptr;
     QAction *fullViews = nullptr;
-    // between aboutToShow() and aboutToHide(): what may need the file decoded (the save, the size of the views) is found
+    // between aboutToShow() and aboutToHide(): what may need the file decoded (the size of the views) is found
     // then, never at a change of the files (row 1316: a file manager sets them at every change of the selection)
     bool showing = false;
     void showLazy()

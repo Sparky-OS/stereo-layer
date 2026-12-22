@@ -86,13 +86,12 @@ public:
     bool isGroupOffered(Group group) const;
     bool swapEyes() const;
     bool isSwapEnabled() const;
-    // Whether a file of the list has a correction that can go into it: it keeps a choice, and is shown as a pair by it, or
-    // keeps a swap, or keeps Not 3D or one eye while it is a pair leaving that aside (a correction for 3D is not offered
-    // on 2D content, row 1316), and is not stored turned (saveCorrection() refuses it then). Asked when it is read (a file kept as Not 3D is decoded small), not at refresh().
+    // Whether a file of the list keeps a choice, by the store alone: no file is opened to say it, so opening a menu costs
+    // nothing for it. What can go into which file is answered by save(), file by file (row 1316).
     bool isSaveEnabled() const;
     // Whether the first file's views have a size to choose (Picture::fileViewSize() is Half or Full), and which; asked
     // when it is read (the file may be decoded), not at refresh() (row 1316: a file manager refreshes the list at every
-    // change of the selection)
+    // change of the selection), and once for a file that stays as it is with the same choice
     bool isViewSizeOffered() const;
     bool halfViews() const;
 
@@ -102,6 +101,8 @@ public:
     void setSwapEyes(bool swap);
     // Keeps half (true) or full size views for every file whose views have a size to choose
     void setHalfViews(bool half);
+    // Writes each file's correction into the file; a file that keeps a choice and was not written is named in failed()
+    // with the reason, one file as several, and keeps its choice
     void save();
     // Reads the store again (another program may have changed it)
     void refresh();
@@ -134,6 +135,18 @@ private:
     bool m_swapChecked = false;
     mutable bool m_saveKnown = false;
     mutable bool m_saveEnabled = false;
+    // What the answer to the size of the views rests on: the first file as it stands on the disk, and what is kept for it
+    struct ViewSizeQuestion {
+        QString file;
+        Picture::Layout layout = Picture::Layout::None;
+        Picture::AnaglyphColorPair anaglyph = Picture::AnaglyphColorPair::None;
+        Picture::View view = Picture::View::Stereo;
+        int views = 0;
+        QList<qint64> state;
+        bool operator==(const ViewSizeQuestion &) const = default;
+    };
+    ViewSizeQuestion viewSizeQuestion() const;
+    mutable ViewSizeQuestion m_viewSizeAsked;
     mutable bool m_viewSizeKnown = false;
     mutable Picture::ViewSize m_viewSize = Picture::ViewSize::Unknown;
 };

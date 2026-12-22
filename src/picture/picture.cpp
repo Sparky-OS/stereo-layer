@@ -650,7 +650,7 @@ Picture::SaveResult Picture::saveFileChoice(const QString &path)
     // any other format instead of a parser's message.
     QFile file(path);
     const QByteArray head = file.open(QIODevice::ReadOnly) ? file.read(8) : QByteArray();
-    if (!head.startsWith(QByteArray("\xff\xd8", 2)) && head != QByteArray::fromHex("89504e470d0a1a0a")) {
+    if (file.isOpen() && !head.startsWith(QByteArray("\xff\xd8", 2)) && head != QByteArray::fromHex("89504e470d0a1a0a")) {
         return {false,
             QCoreApplication::translate("Stereo::Picture", "A correction can be saved into JPEG, JPS, MPO and PNG pictures only; this file has another format.")};
     }

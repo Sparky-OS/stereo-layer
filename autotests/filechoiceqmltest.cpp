@@ -19,8 +19,84 @@
 #include <QTemporaryDir>
 #include <QTest>
 #include <memory>
+#include <sys/inotify.h>
+#include <unistd.h>
 
 using namespace Stereo;
+
+namespace
+{
+// Counts how often this program opens the files of a folder while a piece of code runs (inotify, IN_OPEN)
+class Opens
+{
+    int m_fd = inotify_init1(IN_NONBLOCK | IN_CLOEXEC);
+
+public:
+    explicit Opens(const QString &path) { m_ok = m_fd >= 0 && inotify_add_watch(m_fd, QFile::encodeName(path).constData(), IN_OPEN) >= 0; }
+    ~Opens() { close(m_fd); }
+    bool m_ok = false;
+    int take()
+    {
+        alignas(inotify_event) char buffer[4096];
+        int opens = 0;
+        for (ssize_t size; (size = read(m_fd, buffer, sizeof(buffer))) > 0;) {
+            for (ssize_t at = 0; at < size; at += ssize_t(sizeof(inotify_event)) + reinterpret_cast<inotify_event *>(buffer + at)->len) {
+                ++opens;
+            }
+        }
+        return opens;
+    }
+    Q_DISABLE_COPY(Opens)
+};
+
+QAction *entry(const QMenu &menu, const QString &text)
+{
+    const QList<QAction *> all = menu.findChildren<QAction *>();
+    for (QAction *action : all) {
+        if (action->text() == text) {
+            return action;
+        }
+    }
+    return nullptr;
+}
+
+QImage barkPair()
+{
+    return QImage(QStringLiteral(TWOPICTURES_DIR "/samples/473y-21-bark-real-photograph-Robbie-Sproule-CC-BY-2.0-side-by-side-3840x1080.png"))
+        .convertToFormat(QImage::Format_RGB32)
+        .scaled(1920, 540, Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
+}
+
+// The pair (or the drawing) as a JPEG with an EXIF orientation of its own, 1 for none, or in the format of the suffix
+bool writePicture(const QString &path, const QImage &picture, int orientation)
+{
+    const bool jpeg = path.endsWith(QLatin1String(".jpg"));
+    if (!picture.save(path, jpeg ? "JPEG" : nullptr, jpeg ? 92 : -1)) {
+        return false;
+    }
+    if (orientation == 1) {
+        return true;
+    }
+    // an EXIF block with TIFF tag 274 alone
+    QByteArray exif = QByteArray::fromHex("ffe100224578696600004d4d002a00000008000101120003000000010003000000000000");
+    exif[exif.size() - 7] = char(orientation);
+    QFile file(path);
+    if (!file.open(QIODevice::ReadOnly)) {
+        return false;
+    }
+    QByteArray bytes = file.readAll();
+    file.close();
+    bytes.insert(2, exif);
+    return file.open(QIODevice::WriteOnly) && file.write(bytes) == bytes.size() && file.flush()
+        && QImageReader(path).transformation() != QImageIOHandler::TransformationNone;
+}
+
+QByteArray bytesOf(const QString &path)
+{
+    QFile file(path);
+    return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
+}
+}
 
 // The QML face of the per-file choice (FileChoice and FileChoiceMenu.qml) against the widgets' menu and the store: one
 // list in both, the whole list and never a part of it, the same marks, the same writes, and nothing offered for a file
@@ -562,62 +638,227 @@ private Q_SLOTS:
         }
     }
 
-    // Row 1318: the save is not offered for a picture stored turned, whose mark would be read for the picture as stored (the
-    // save refuses it); the same picture upright is offered it. And no save for a kept swap that corrects no pair.
-    void aSaveKnownToBeRefusedIsNotOffered()
+    // Rows 1316 and 1318: the save is offered for every file that keeps a choice, and its answer comes when it is chosen:
+    // the file is written, or failed() names it with the reason, for one file selected alone as for several; the file and
+    // the choice stay then. An entry that is not offered with no word of why leaves the person with nothing.
+    void theSaveAnswersWhenItIsChosen_data()
     {
-        const QImage bark = QImage(QStringLiteral(TWOPICTURES_DIR "/samples/473y-21-bark-real-photograph-Robbie-Sproule-CC-BY-2.0-side-by-side-3840x1080.png"))
-                                .convertToFormat(QImage::Format_RGB32)
-                                .scaled(1920, 540, Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
-        // an EXIF block whose orientation (TIFF tag 274) is 3, turned half round
-        const QByteArray exif = QByteArray::fromHex("ffe100224578696600004d4d002a00000008000101120003000000010003000000000000");
-        const auto offered = [](const QString &path) {
-            FileChoiceMenu menu;
-            menu.setFiles({path});
-            menu.setShownAsPair(true);
-            Q_EMIT menu.aboutToShow();
-            const QList<QAction *> all = menu.findChildren<QAction *>();
-            return std::any_of(all.cbegin(), all.cend(), [](const QAction *action) {
-                return action->text() == FileChoice().saveText() && action->isEnabled();
-            });
-        };
-        for (const bool swap : {false, true}) {
-            for (const bool turned : {false, true}) {
-                const QString path = m_dir.filePath(QStringLiteral("save-%1-%2.jpg").arg(swap).arg(turned));
-                QVERIFY(bark.save(path, "JPEG", 92));
-                if (turned) {
-                    QFile file(path);
-                    QVERIFY(file.open(QIODevice::ReadOnly));
-                    QByteArray jpeg = file.readAll();
-                    file.close();
-                    jpeg.insert(2, exif);
-                    QVERIFY(file.open(QIODevice::WriteOnly) && file.write(jpeg) == jpeg.size());
-                    file.close();
-                    QCOMPARE(QImageReader(path).transformation(), QImageIOHandler::Transformations(QImageIOHandler::TransformationRotate180));
+        QTest::addColumn<QString>("name");
+        QTest::addColumn<bool>("pair");
+        QTest::addColumn<int>("orientation");
+        QTest::addColumn<QString>("kept");
+        QTest::addColumn<QString>("reason"); // empty: written
+        const QString turned = QStringLiteral("is stored turned"), format = QStringLiteral("this file has another format"),
+                      flat = QStringLiteral("is not shown in 3D");
+        QTest::newRow("pair, packing") << "ans-1.jpg" << true << 1 << "sbs" << QString();
+        QTest::newRow("pair, swap") << "ans-2.jpg" << true << 1 << "swap" << QString();
+        QTest::newRow("pair, not 3D") << "ans-3.jpg" << true << 1 << "mono" << QString();
+        QTest::newRow("pair turned, packing") << "ans-4.jpg" << true << 3 << "sbs" << turned;
+        QTest::newRow("pair turned, swap") << "ans-5.jpg" << true << 3 << "swap" << turned;
+        QTest::newRow("pair turned, not 3D") << "ans-6.jpg" << true << 3 << "mono" << turned;
+        QTest::newRow("another format, packing") << "ans-7.bmp" << true << 1 << "sbs" << format;
+        QTest::newRow("another format, swap") << "ans-8.bmp" << true << 1 << "swap" << format;
+        // the format is said first, by the first bytes: no decode for a file no mark goes into
+        QTest::newRow("another format, a drawing") << "ans-13.bmp" << false << 1 << "swap" << format;
+        QTest::newRow("drawing, swap") << "ans-9.png" << false << 1 << "swap" << flat;
+        QTest::newRow("drawing, not 3D") << "ans-10.png" << false << 1 << "mono" << flat;
+        QTest::newRow("drawing turned, not 3D") << "ans-11.jpg" << false << 3 << "mono" << flat;
+        QTest::newRow("damaged, swap") << "ans-12.jpg" << true << 0 << "swap" << "could not be decoded";
+    }
+
+    void theSaveAnswersWhenItIsChosen()
+    {
+        QFETCH(QString, name);
+        QFETCH(bool, pair);
+        QFETCH(int, orientation);
+        QFETCH(QString, kept);
+        QFETCH(QString, reason);
+        const QImage picture = pair ? barkPair() : QImage(QStringLiteral(TWOPICTURES_DIR "/samples/guide-drawing-01-workflow-six-steps-white.png"));
+        Picture::Options choice;
+        choice.swapEyes = kept == QLatin1String("swap");
+        choice.inputLayout = kept == QLatin1String("sbs") ? Picture::Layout::SideBySide : Picture::Layout::None;
+        choice.view = kept == QLatin1String("mono") ? Picture::View::Mono : Picture::View::Stereo;
+        for (const bool qml : {false, true}) {
+            for (const bool video : {false, true}) {
+                // a picture given to the menu as a video is no case of a program; the format's word is the same for both
+                if (video && !name.endsWith(QLatin1String(".bmp"))) {
+                    continue;
                 }
-                Picture::Options choice;
-                choice.swapEyes = swap;
-                choice.inputLayout = swap ? Picture::Layout::None : Picture::Layout::SideBySide;
+                const QString path = m_dir.filePath(QStringLiteral("%1%2-").arg(qml).arg(video) + name);
+                QVERIFY(writePicture(path, picture, std::max(orientation, 1)));
+                if (orientation == 0) {
+                    QFile file(path);
+                    QVERIFY(file.resize(300));
+                }
                 QVERIFY(Picture::setFileChoice(path, choice));
-                QCOMPARE(offered(path), !turned);
+                const QByteArray before = bytesOf(path);
+                QStringList told, changed;
+                bool offered = false;
+                const auto tell = [&told](const QString &message) {
+                    told << message;
+                };
+                if (qml) {
+                    FileChoice list;
+                    connect(&list, &FileChoice::failed, this, tell);
+                    connect(&list, &FileChoice::changed, this, [&changed](const QStringList &paths) {
+                        changed << paths;
+                    });
+                    list.setContent(video ? FileChoice::Video : FileChoice::Picture);
+                    list.setSources({QUrl::fromLocalFile(path)});
+                    offered = list.saveEnabled();
+                    list.save();
+                } else {
+                    FileChoiceMenu menu;
+                    connect(&menu, &FileChoiceMenu::failed, this, tell);
+                    connect(&menu, &FileChoiceMenu::changed, this, [&changed](const QStringList &paths) {
+                        changed << paths;
+                    });
+                    menu.setFiles({path});
+                    menu.setContent(video ? FileChoiceMenu::Content::Video : FileChoiceMenu::Content::Picture);
+                    Q_EMIT menu.aboutToShow();
+                    QAction *save = entry(menu, FileChoice().saveText());
+                    QVERIFY(save);
+                    offered = save->isEnabled();
+                    // the entry says what it does, whatever its answer will be
+                    QCOMPARE(save->toolTip(), FileChoice().saveToolTip());
+                    save->trigger();
+                }
+                QVERIFY2(offered, "a file that keeps a choice is not offered the save");
+                if (reason.isEmpty()) {
+                    QVERIFY2(told.isEmpty(), qPrintable(told.join(QLatin1Char('\n'))));
+                    QCOMPARE(changed, QStringList{path});
+                    QVERIFY(bytesOf(path) != before);
+                    QVERIFY(!Picture::hasFileChoice(path));
+                } else {
+                    QVERIFY2(told.size() == 1 && told.first().contains(name) && told.first().contains(QStringLiteral("its correction is kept"))
+                            && told.first().contains(reason), qPrintable(QStringLiteral("told: ") + told.join(QLatin1Char('\n'))));
+                    QVERIFY(changed.isEmpty());
+                    QVERIFY(bytesOf(path) == before);
+                    QVERIFY(Picture::hasFileChoice(path));
+                }
                 QVERIFY(Picture::setFileChoice(path, {}));
             }
         }
-        // the same pair in a format no mark is written into
-        const QString other = m_dir.filePath(QStringLiteral("save-other.bmp"));
-        QVERIFY(bark.save(other, "BMP"));
-        Picture::Options packing;
-        packing.inputLayout = Picture::Layout::SideBySide;
-        QVERIFY(Picture::setFileChoice(other, packing));
-        QVERIFY2(!offered(other), "a save is offered for a BMP");
-        QVERIFY(Picture::setFileChoice(other, {}));
-        const QString drawing = m_dir.filePath(QStringLiteral("save-drawing.png"));
-        QVERIFY(QImage(QStringLiteral(TWOPICTURES_DIR "/samples/guide-drawing-01-workflow-six-steps-white.png")).save(drawing));
+    }
+
+    // Several files: each that keeps a choice is answered, and one that keeps none is not spoken of
+    void theSaveAnswersForEachFile()
+    {
+        const QString good = m_dir.filePath(QStringLiteral("each-good.jpg")), turned = m_dir.filePath(QStringLiteral("each-turned.jpg")),
+                      drawing = m_dir.filePath(QStringLiteral("each-drawing.png")), other = m_dir.filePath(QStringLiteral("each-other.bmp")),
+                      none = m_dir.filePath(QStringLiteral("each-none.jpg"));
+        QVERIFY(writePicture(good, barkPair(), 1) && writePicture(turned, barkPair(), 3) && writePicture(other, barkPair(), 1) && writePicture(none, barkPair(), 1));
+        QVERIFY(writePicture(drawing, QImage(QStringLiteral(TWOPICTURES_DIR "/samples/guide-drawing-01-workflow-six-steps-white.png")), 1));
         Picture::Options swap;
         swap.swapEyes = true;
-        QVERIFY(Picture::setFileChoice(drawing, swap));
-        QVERIFY2(!offered(drawing), "a save is offered for a flat drawing with a kept swap");
-        QVERIFY(Picture::setFileChoice(drawing, {}));
+        for (const QString &path : {good, turned, drawing, other}) {
+            QVERIFY(Picture::setFileChoice(path, swap));
+        }
+        FileChoiceMenu menu;
+        QStringList told, changed;
+        connect(&menu, &FileChoiceMenu::failed, this, [&told](const QString &message) {
+            told << message;
+        });
+        connect(&menu, &FileChoiceMenu::changed, this, [&changed](const QStringList &paths) {
+            changed << paths;
+        });
+        menu.setFiles({none, drawing, turned, good, other});
+        Q_EMIT menu.aboutToShow();
+        entry(menu, FileChoice().saveText())->trigger();
+        QCOMPARE(changed, QStringList{good});
+        QVERIFY2(told.size() == 3 && told.at(0).contains(QStringLiteral("each-drawing.png")) && told.at(1).contains(QStringLiteral("each-turned.jpg"))
+                && told.at(2).contains(QStringLiteral("each-other.bmp")), qPrintable(told.join(QLatin1Char('\n'))));
+        for (const QString &path : {turned, drawing, other}) {
+            QVERIFY(Picture::setFileChoice(path, {}));
+        }
+        // no file of the list keeps a choice: the save is not offered
+        menu.setFiles({none, drawing});
+        QVERIFY(!entry(menu, FileChoice().saveText())->isEnabled());
+        Q_EMIT menu.aboutToHide();
+    }
+
+    // Row 1316: opening the menu opens no file for a kept swap, "Not 3D" or one eye, one file or several, the first time or
+    // later, also when the program gives the files again from its own aboutToShow() handler, which runs after the menu's
+    // (Dolphin does); a kept packing, whose size of the views is asked of the file, has it read once for as long as the
+    // file and its choice stay. Red on 1.26.3, whose save entry decoded each file, and twice at the first opening.
+    void openingTheMenuOpensNoFile()
+    {
+        QTemporaryDir folder(QDir::currentPath() + QStringLiteral("/opens-XXXXXX"));
+        const QStringList files{folder.filePath(QStringLiteral("a.bmp")), folder.filePath(QStringLiteral("b.jpg")), folder.filePath(QStringLiteral("c.png"))};
+        for (const QString &path : files) {
+            QVERIFY(writePicture(path, barkPair(), 1));
+        }
+        Opens opens(folder.path());
+        QVERIFY(opens.m_ok);
+        opens.take();
+        QVERIFY(!bytesOf(files.first()).isEmpty());
+        QCOMPARE(opens.take(), 1); // the count counts
+        QList<Picture::Options> choices(3);
+        choices[0].swapEyes = true;
+        choices[1].view = Picture::View::Mono;
+        choices[2].view = Picture::View::LeftOnly;
+        for (const Picture::Options &choice : choices) {
+            for (const QString &path : files) {
+                QVERIFY(Picture::setFileChoice(path, choice));
+            }
+            opens.take();
+            FileChoiceMenu menu;
+            QAction *save = entry(menu, FileChoice().saveText());
+            bool layerFirst = false;
+            connect(&menu, &QMenu::aboutToShow, this, [&] {
+                layerFirst = save->isEnabled(); // the menu's own handler has already answered
+                menu.setFiles(files);
+            });
+            menu.setFiles(files);
+            for (int time = 0; time < 3; ++time) {
+                Q_EMIT menu.aboutToShow();
+                QVERIFY(layerFirst && save->isEnabled());
+                Q_EMIT menu.aboutToHide();
+                QCOMPARE(opens.take(), 0);
+            }
+        }
+        // a kept packing: what one answer costs, then the same for three openings together, and again once the file changed
+        Picture::Options packing;
+        packing.inputLayout = Picture::Layout::SideBySide;
+        const QString path = files.first();
+        QVERIFY(Picture::setFileChoice(path, packing));
+        opens.take();
+        QVERIFY(Picture::fileViewSize(path) != Picture::ViewSize::Unknown);
+        const int once = opens.take();
+        QVERIFY(once > 0);
+        FileChoiceMenu menu;
+        QAction *full = entry(menu, FileChoice().fullViewsText());
+        QAction *half = entry(menu, FileChoice().halfViewsText());
+        connect(&menu, &QMenu::aboutToShow, this, [&] {
+            menu.setFiles({path});
+        });
+        menu.setFiles({path});
+        for (int time = 0; time < 3; ++time) {
+            Q_EMIT menu.aboutToShow();
+            QVERIFY(full->isVisible() && full->isChecked() != half->isChecked());
+            Q_EMIT menu.aboutToHide();
+        }
+        QCOMPARE(opens.take(), once);
+        const bool wasFull = full->isChecked();
+        QVERIFY(writePicture(path, barkPair().scaled(wasFull ? QSize(960, 540) : QSize(3840, 540)), 1));
+        opens.take();
+        Q_EMIT menu.aboutToShow();
+        QCOMPARE(opens.take(), once);
+        QCOMPARE(full->isChecked(), !wasFull);
+        // the person's word for the size is what the menu shows next
+        (wasFull ? full : half)->trigger();
+        QCOMPARE(full->isChecked(), wasFull);
+        Q_EMIT menu.aboutToHide();
+        // and a file whose choice went is asked nothing
+        QVERIFY(Picture::setFileChoice(path, {}));
+        menu.setFiles({path});
+        opens.take();
+        Q_EMIT menu.aboutToShow();
+        QVERIFY(!full->isVisible() && !entry(menu, FileChoice().saveText())->isEnabled());
+        QCOMPARE(opens.take(), 0);
+        for (const QString &file : files) {
+            QVERIFY(Picture::setFileChoice(file, {}));
+        }
     }
 
     // API 1.26.3 begins
@@ -643,8 +884,8 @@ private Q_SLOTS:
     // API 1.26.3 ends
 
     // The program's word per file (row 1316, Dolphin +stereo3d12): the files it shows as pairs. The swap is offered when
-    // one of them is, or when a file keeps a swap to take back, and written only into those; the save goes only into a
-    // file its correction is for: one shown as a pair by it, or a pair kept as Not 3D or one eye.
+    // one of them is, or when a file keeps a swap to take back, and written only into those; the save is offered for a file
+    // that keeps a choice.
     void aSwapOnlyForTheFilesShownAsPairs()
     {
         const QString pair = m_dir.filePath(QStringLiteral("named-pair.png"));
@@ -679,14 +920,14 @@ private Q_SLOTS:
         swap->trigger();
         QVERIFY(Picture::fileChoice(pair).swapEyes);
         QVERIFY(!Picture::hasFileChoice(drawing));
-        // the drawing kept as Not 3D: no correction of a pair to save into it; the pair's swap is saved into the pair
+        // the drawing kept as Not 3D keeps a choice: the save is offered and answers when chosen
         Picture::Options flat;
         flat.view = Picture::View::Mono;
         QVERIFY(Picture::setFileChoice(drawing, flat));
         menu.setFiles({drawing});
         menu.setFilesShownAsPair({});
         Q_EMIT menu.aboutToShow();
-        QVERIFY2(!save->isEnabled(), "a save is offered for a flat drawing kept as Not 3D");
+        QVERIFY(save->isEnabled());
         Q_EMIT menu.aboutToHide();
         menu.setFiles({drawing, pair});
         menu.setFilesShownAsPair({pair});
@@ -707,7 +948,7 @@ private Q_SLOTS:
     }
 
     // Row 1316: nothing that needs a file decoded is found when the files are set (a file manager sets them at every
-    // change of the selection); the size of the views and the save are found when the menu is about to be shown.
+    // change of the selection); the size of the views is found when the menu is about to be shown.
     void theMenuDecidesWhenShown()
     {
         Picture::Options given;

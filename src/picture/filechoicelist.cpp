@@ -6,6 +6,8 @@
 #include <QCoreApplication>
 #include <QFile>
 #include <QFileInfo>
+#include <algorithm>
+#include <sys/stat.h>
 
 using namespace Stereo;
 
@@ -172,6 +174,17 @@ bool FileChoiceList::shownAsPairForWriting(const QString &file, const Picture::O
     return choice.inputLayout != Layout::None || choice.anaglyph != Anaglyph::None || pairLeavingViewAside(file, problem);
 }
 
+namespace
+{
+// A file the save can write a mark into, by its first bytes: a JPEG (JPS and MPO are) or a PNG
+bool carriesMark(const QString &path)
+{
+    QFile file(path);
+    const QByteArray start = file.open(QIODevice::ReadOnly) ? file.read(8) : QByteArray();
+    return start.startsWith("\xff\xd8") || start == QByteArray("\x89PNG\r\n\x1a\n", 8);
+}
+}
+
 bool FileChoiceList::corrects(const QString &file, QString *problem) const
 {
     problem->clear();
@@ -188,36 +201,52 @@ bool FileChoiceList::corrects(const QString &file, QString *problem) const
     return (choice.view != View::Stereo || choice.swapEyes) && pairLeavingViewAside(file, problem);
 }
 
-namespace
-{
-bool jpegOrPng(const QString &path)
-{
-    QFile file(path);
-    const QByteArray start = file.open(QIODevice::ReadOnly) ? file.read(8) : QByteArray();
-    return start.startsWith("\xff\xd8") || start == QByteArray("\x89PNG\r\n\x1a\n", 8);
-}
-}
-
 void FileChoiceList::knowSave() const
 {
     if (!m_saveKnown) {
-        m_saveEnabled = std::any_of(m_files.cbegin(), m_files.cend(), [this](const QString &file) {
-            QString problem;
-            // known to be refused by saveCorrection(): a file that is no JPEG or PNG, and a picture stored turned, since a
-            // mark is read for the picture as stored
-            return corrects(file, &problem) && jpegOrPng(file) && Picture::appliedOrientation(file) == QImageIOHandler::TransformationNone;
+        // the store's word alone: no file is opened for the menu, and save() answers for each file when the person asks
+        m_saveEnabled = std::any_of(m_files.cbegin(), m_files.cend(), [](const QString &file) {
+            return Picture::hasFileChoice(file);
         });
         m_saveKnown = true;
     }
 }
 
+FileChoiceList::ViewSizeQuestion FileChoiceList::viewSizeQuestion() const
+{
+    ViewSizeQuestion question;
+    // the size of the views is a picture's question: a video's views are sized by its stream (row 747 changes no video)
+    if (m_files.isEmpty() || m_video) {
+        return question;
+    }
+    question.file = m_files.first();
+    question.layout = m_first.inputLayout;
+    question.anaglyph = m_first.anaglyph;
+    question.view = m_first.view;
+    const QByteArray name = QFile::encodeName(question.file);
+    stereo_policy_file_views(name.constData(), &question.views);
+    struct stat state {};
+    if (stat(name.constData(), &state) == 0) {
+        question.state = {qint64(state.st_dev), qint64(state.st_ino), qint64(state.st_size), qint64(state.st_mtim.tv_sec), qint64(state.st_mtim.tv_nsec),
+            qint64(state.st_ctim.tv_sec), qint64(state.st_ctim.tv_nsec)};
+    }
+    return question;
+}
+
 void FileChoiceList::knowViewSize() const
 {
-    if (!m_viewSizeKnown) {
-        // the size of the views is a picture's question: a video's views are sized by its stream (row 747 changes no video)
-        m_viewSize = !m_files.isEmpty() && !m_video ? Picture::fileViewSize(m_files.first()) : Picture::ViewSize::Unknown;
-        m_viewSizeKnown = true;
+    if (m_viewSizeKnown) {
+        return;
     }
+    // The answer may need the file decoded (seconds for a large HEIF), so it stays for as long as the file and what is kept
+    // for it are the same: a program that gives the menu its files again while it opens (Dolphin's own aboutToShow()
+    // handler runs after the menu's) does not have them decoded again (row 1316).
+    const ViewSizeQuestion question = viewSizeQuestion();
+    if (question != m_viewSizeAsked) {
+        m_viewSize = question.file.isEmpty() ? Picture::ViewSize::Unknown : Picture::fileViewSize(question.file);
+        m_viewSizeAsked = question;
+    }
+    m_viewSizeKnown = true;
 }
 
 QList<Picture::Layout> FileChoiceList::shownAsOneView() const { return m_oneView; }
@@ -394,14 +423,22 @@ void FileChoiceList::save()
 {
     QStringList done;
     for (const QString &file : std::as_const(m_files)) {
-        // a correction goes only into a file it corrects as a pair (row 1316), see isSaveEnabled(); one that could not be
-        // judged, and a pair stored turned beside others, are told with the reason
-        QString problem;
-        const bool fits = corrects(file, &problem);
-        if (!fits && problem.isEmpty()) {
+        // every file that keeps a choice gets its answer, one file as several: written, or the reason it was not (row 1316)
+        if (!Picture::hasFileChoice(file)) {
             continue;
         }
-        const Picture::SaveResult result = fits ? Picture::saveFileChoice(file) : Picture::SaveResult{false, problem};
+        // the save itself says at once that a file of another format carries no mark; only a file that could carry one is
+        // decoded to know whether its correction is for a pair
+        QString problem;
+        Picture::SaveResult result;
+        if (!carriesMark(file) || corrects(file, &problem)) {
+            result = Picture::saveFileChoice(file);
+        } else {
+            result = {false,
+                !problem.isEmpty() ? problem
+                                   : QCoreApplication::translate("Stereo::FileChoiceMenu",
+                                         "The picture is not shown in 3D, so there is no 3D correction to write into it.")};
+        }
         if (result.success) {
             done.append(file);
         } else {

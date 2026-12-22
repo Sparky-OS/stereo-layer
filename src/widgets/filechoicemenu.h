@@ -43,7 +43,8 @@ public:
     ~FileChoiceMenu() override;
 
     // The local files the menu acts on; the marks show the choice of the first. Nothing is decoded here: what needs a
-    // file decoded (the save of a file kept as Not 3D, the size of the views) is found when the menu is about to be shown.
+    // file decoded (the size of the views of a kept packing) is found when the menu is about to be shown, once for a file
+    // that stays as it is, also when the files are given again by a program's own aboutToShow() handler.
     void setFiles(const QStringList &paths);
     QStringList files() const;
 
@@ -53,13 +54,14 @@ public:
     Content content() const;
 
     // Whether the program shows the files as pairs now. A viewer that offers the list for any picture it shows (an
-    // unmarked picture gets its packing by hand there) says false for one it shows flat: the swap and the save are
-    // corrections of a pair and are then not offered, unless the file already has one to take back. True by default.
+    // unmarked picture gets its packing by hand there) says false for one it shows flat: the swap is a correction of a
+    // pair and is then not offered, unless the file already has one to take back. True by default. The save is offered for
+    // every file that keeps a choice, and answers when it is chosen: written, or failed() with the reason (row 1316).
     void setShownAsPair(bool pair);
     // The program's word per file (row 1316), for a menu that acts on several files: which of them it shows as pairs now
-    // (each a path of setFiles()); a file not named is shown flat. The swap and the save are offered when one of them is
-    // shown as a pair or keeps a correction to take back, and go only into those: a flat picture selected beside a pair
-    // is never given a swap. setShownAsPair() returns to one word for the list.
+    // (each a path of setFiles()); a file not named is shown flat. The swap is offered when one of them is shown
+    // as a pair or keeps a swap to take back, and goes only into those: a flat picture selected beside a pair is never
+    // given a swap. setShownAsPair() returns to one word for the list.
     void setFilesShownAsPair(const QStringList &paths);
 
     // setContent(), setFiles() and setFilesShownAsPair() in one: the per-file store is read once, not three times. For a

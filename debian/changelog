@@ -1,6 +1,7 @@
-stereo-layer (1.26.3-1) unstable; urgency=medium
+stereo-layer (1.26.4-1) unstable; urgency=medium
 
-  * Since 1.26.0; 1.26.1 and 1.26.2 were built and never released.
+  * Since 1.26.0, which is staged and not published (1.25.0 is); 1.26.1 to
+    1.26.3 were built and never released.
   * A picture with transparency is compared as it shows over black and over
     white, and is flat when its halves are two pictures over either: over
     black alone a black drawing on a transparent background had no edge
@@ -20,8 +21,17 @@ stereo-layer (1.26.3-1) unstable; urgency=medium
     then shows the same two eyes as before the save, compared before the
     file is replaced. A mark is read for the picture as stored, so an
     unmarked picture stored turned is refused with that reason, untouched,
-    its choice kept, and the save is not offered for it, nor for a file that
-    is no JPEG or PNG.
+    its choice kept.
+  * The save is offered for every file that keeps a per-file choice, and
+    answers when it is chosen: the file is written, or failed() names it
+    with the reason, for one file selected alone as for several. New
+    sentence, for a choice that corrects nothing: the picture is not shown
+    in 3D, so there is no 3D correction to write into it (such a file was
+    left out in silence). Whether the entry is offered is the store's answer
+    alone, so opening the menu opens no file for it; the size of the views of
+    a kept packing is asked of a file once for as long as the file and its
+    choice stay the same, also when a program gives the menu its files again
+    while it opens, as Dolphin does. In Qt Widgets and in QML (row 1316).
   * A swap kept alone does not say what a file is: its packing is decided as
     without a choice (halves, colours), and then its eyes are swapped. Real
     pairs taken for red-cyan by their colours stay pairs with a swap kept,
@@ -52,8 +62,8 @@ stereo-layer (1.26.3-1) unstable; urgency=medium
     and setFiles() with the content and the pairs gives the three at once.
     A file the menu cannot judge (a video among several files, a picture
     that cannot be read) is named with the reason, never left out in
-    silence. Setting the menu's files decodes nothing: the save and the size
-    of the views are found when the menu is about to be shown (row 1316).
+    silence. Setting the menu's files decodes nothing: the size of the views
+    is found when the menu is about to be shown (row 1316).
   * debian/copyright: one stand-alone paragraph per licence (GPL-2+ and
     CC0-1.0 included), the full legal code of CC-BY-2.0, and a stanza for
     the correction tests' fifteen samples (CC0-1.0).
@@ -64,11 +74,13 @@ stereo-layer (1.26.3-1) unstable; urgency=medium
     real pairs on a transparent background, the sample as Qt's smooth
     reduction, the files a file manager offers the menu, marks past the
     first MiB, the warning for a picture not decoded whole, the swap and the
-    save per file with a video among them, and the menu that decides when it
-    is shown, a HEIF's shown size read from its boxes; autotests/mutants.py
+    save per file with a video among them, the menu that decides when it is
+    shown and opens no file for a kept swap (counted with inotify), the
+    save's answer for each kind of file, alone and among others, a HEIF's
+    shown size read from its boxes; autotests/mutants.py
     puts one fault at a time in and must see the suite fail.
 
- -- Daniel Ramos (Capitain Jack) <Capitain_Jack@yahoo.com>  Tue, 22 Dec 2026 08:51:55 +0000
+ -- Daniel Ramos (Capitain Jack) <Capitain_Jack@yahoo.com>  Tue, 22 Dec 2026 12:12:04 +0000
 
 stereo-layer (1.26.0-1) unstable; urgency=medium
 
