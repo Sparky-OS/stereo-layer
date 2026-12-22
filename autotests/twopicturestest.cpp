@@ -10,6 +10,7 @@
 #include "stereo-policy.h"
 #include "twopictures_p.h"
 
+#include <QRandomGenerator>
 #include <QFile>
 #include <QImage>
 #include <QPainter>
@@ -225,61 +226,67 @@ private Q_SLOTS:
         const Stereo::TwoPictures apart = Stereo::twoPictures(two);
         QVERIFY2(apart.verdict == STEREO_POLICY_TWO_PICTURES_TWO, qPrintable(apart.counts()));
     }
-    // A transparent pixel is taken as it shows over mid grey (row 1316), in the scaled branch and in the unscaled one: what a
+    // A transparent pixel is taken as it shows over the ground asked, black and white (row 1316), in the scaled branch and in the unscaled one: what a
     // writer left under its transparent pixels never counts. Two halves whose transparent parts hold leftover colours (the
     // drawing's white made transparent, red under the left half's, green under the right's) give exactly the sample of the
     // same picture with other leftovers (blue and white), and, within one level of a channel, the sample of the picture
-    // whose transparent parts are mid grey: the scaled branch mixes neighbours by their opacity first and lays the result on
-    // the ground after, so its rounding differs from mixing opaque grey by at most one (none over black, where a transparent
-    // pixel adds nothing). Unscaled, the grey picture's sample is the same to the level.
+    // whose transparent parts are of the ground's colour: the scaled branch mixes neighbours by their opacity first and lays the result on
+    // the ground after, so its rounding differs from mixing the opaque ground by at most two (none over black, where a transparent
+    // pixel adds nothing). Unscaled, the opaque picture's sample is the same to the level.
     void transparency_data()
     {
         QTest::addColumn<int>("factor");
-        QTest::newRow("unscaled (halves of 256 pixels)") << 1;
-        QTest::newRow("scaled (halves of 768 pixels)") << 3;
+        QTest::addColumn<QColor>("ground");
+        for (const QColor &ground : {QColor(Qt::black), QColor(Qt::white)}) {
+            QTest::addRow("unscaled (halves of 256 pixels), over %s", qPrintable(ground.name())) << 1 << ground;
+            QTest::addRow("scaled (halves of 768 pixels), over %s", qPrintable(ground.name())) << 3 << ground;
+        }
     }
     void transparency()
     {
         QFETCH(int, factor);
+        QFETCH(QColor, ground);
         const QImage drawing = sample(QStringLiteral("guide-drawing-01-workflow-six-steps-white")).convertToFormat(QImage::Format_ARGB32);
         const QImage base = drawing.scaled(drawing.size() * factor, Qt::IgnoreAspectRatio, Qt::SmoothTransformation).convertToFormat(QImage::Format_ARGB32);
         QImage leftovers = base;
         QImage others = base;
-        QImage grey = base;
+        QImage opaque = base;
         for (int y = 0; y < base.height(); ++y) {
             QRgb *a = reinterpret_cast<QRgb *>(leftovers.scanLine(y));
             QRgb *o = reinterpret_cast<QRgb *>(others.scanLine(y));
-            QRgb *b = reinterpret_cast<QRgb *>(grey.scanLine(y));
+            QRgb *b = reinterpret_cast<QRgb *>(opaque.scanLine(y));
             for (int x = 0; x < base.width(); ++x) {
                 if (qRed(a[x]) > 240 && qGreen(a[x]) > 240 && qBlue(a[x]) > 240) {
                     a[x] = x < base.width() / 2 ? qRgba(255, 0, 0, 0) : qRgba(0, 255, 0, 0);
                     o[x] = x < base.width() / 2 ? qRgba(0, 0, 255, 0) : qRgba(255, 255, 255, 0);
-                    b[x] = qRgb(128, 128, 128);
+                    b[x] = ground.rgb();
                 }
             }
         }
-        const QImage sampled = Stereo::twoPicturesSample(leftovers);
-        QCOMPARE(sampled, Stereo::twoPicturesSample(others));
-        const QImage ground = Stereo::twoPicturesSample(grey);
-        QCOMPARE(sampled.size(), ground.size());
+        const QImage sampled = Stereo::twoPicturesSample(leftovers, ground);
+        QCOMPARE(sampled, Stereo::twoPicturesSample(others, ground));
+        const QImage plain = Stereo::twoPicturesSample(opaque, ground);
+        QCOMPARE(sampled.size(), plain.size());
         int most = 0;
         for (int y = 0; y < sampled.height(); ++y) {
             const uchar *s = sampled.constScanLine(y);
-            const uchar *g = ground.constScanLine(y);
+            const uchar *g = plain.constScanLine(y);
             for (int i = 0; i < sampled.width() * 3; ++i) {
                 most = std::max(most, std::abs(int(s[i]) - int(g[i])));
             }
         }
-        QVERIFY2(most <= (factor == 1 ? 0 : 1), qPrintable(QStringLiteral("a channel differs by %1 from the picture on mid grey").arg(most)));
+        QVERIFY2(most <= (factor == 1 ? 0 : 2), qPrintable(QStringLiteral("a channel differs by %1 from the picture on that ground").arg(most)));
     }
     // The verdict of a drawing in one ink on a transparent background (row 1316): its darkness as the ink's opacity, at its
-    // own size and three times larger. Black ink and white ink are both two pictures, as the drawing on white paper is;
-    // over black the black drawing had no edge left to compare (too little to compare: a pair).
+    // own size and three times larger. Each of the inks below is two pictures, as the drawing on white paper
+    // is; over one ground alone the ink as bright as it had no edge left to compare (too little to compare: a pair).
     void inkOnTransparency_data()
     {
         QTest::addColumn<QColor>("ink");
         QTest::addColumn<int>("factor");
-        for (const QColor &ink : {QColor(Qt::black), QColor(Qt::white), QColor(32, 32, 32), QColor(220, 220, 220), QColor(0, 0, 255)}) {
+        for (const QColor &ink : {QColor(Qt::black), QColor(32, 32, 32), QColor(0x404040), QColor(0x6e6e6e), QColor(0x777777), QColor(0x808080), QColor(0x8c8c8c),
+                 QColor(0xa0a0a0), QColor(0xc0c0c0), QColor(220, 220, 220), QColor(Qt::white), QColor(0xe63946), QColor(0x3daee9), QColor(0x2778c8),
+                 QColor(0, 0, 255)}) {
             for (int factor : {1, 3}) {
                 QTest::addRow("ink %s, %dx", qPrintable(ink.name()), factor) << ink << factor;
             }
@@ -302,6 +309,84 @@ private Q_SLOTS:
         }
         const Stereo::TwoPictures halves = Stereo::twoPictures(clear);
         QVERIFY2(halves.verdict == STEREO_POLICY_TWO_PICTURES_TWO, qPrintable(halves.words() + QStringLiteral("; ") + halves.counts()));
+    }
+    // The other side of the two grounds: a real pair on a transparent background (its darkness as the opacity of a black, a
+    // mid grey or a white ink) is never two pictures. Every pair of the manifest.
+    void pairsOnTransparency()
+    {
+        int asked = 0;
+        QStringList two;
+        for (const Row &row : manifest()) {
+            if (row.kind != QLatin1String("pair") && row.kind != QLatin1String("pair-by-colours")) {
+                continue;
+            }
+            const QImage pair = sample(row.name).convertToFormat(QImage::Format_RGB32);
+            for (int ink : {0, 128, 255}) {
+                QImage clear(pair.size(), QImage::Format_ARGB32);
+                for (int y = 0; y < pair.height(); ++y) {
+                    for (int x = 0; x < pair.width(); ++x) {
+                        clear.setPixel(x, y, qRgba(ink, ink, ink, 255 - qGray(pair.pixel(x, y))));
+                    }
+                }
+                const Stereo::TwoPictures halves = Stereo::twoPictures(clear);
+                if (halves.verdict == STEREO_POLICY_TWO_PICTURES_TWO) {
+                    two << QStringLiteral("%1, ink %2: %3").arg(row.name).arg(ink).arg(halves.counts());
+                }
+                ++asked;
+            }
+        }
+        QVERIFY2(two.isEmpty(), qPrintable(two.join(QLatin1Char('\n'))));
+        QVERIFY(asked > 400);
+    }
+    // Objects cut out against a transparent background, as a program renders them from two cameras: each object is drawn
+    // whole in each view, shifted by its own depth, the nearer over the farther, so its outline moves with it. Forty scenes
+    // of dark, mid-tone, light and mixed objects: never two pictures.
+    void objectsOnTransparency()
+    {
+        QStringList two;
+        for (int scene = 0; scene < 40; ++scene) {
+            QRandomGenerator random(1316 + scene);
+            struct Object {
+                QRectF box;
+                QColor colour;
+                double shift;
+                quint32 seed;
+            };
+            QList<Object> objects;
+            const int count = 5 + int(random.bounded(8u));
+            for (int i = 0; i < count; ++i) {
+                const int tone = scene % 4 == 0 ? random.bounded(0, 70) : scene % 4 == 1 ? random.bounded(95, 160) : scene % 4 == 2 ? random.bounded(190, 256) : random.bounded(0, 256);
+                const double size = 60 + random.bounded(180.0);
+                objects.append({QRectF(40 + random.bounded(500.0), random.bounded(260.0), size, size * (0.6 + random.bounded(0.8))),
+                                QColor::fromHsv(random.bounded(0, 360), random.bounded(0, 160), std::max(tone, 1)), i * 24.0 / count - 6, random.generate()});
+            }
+            QImage pair(1600, 500, QImage::Format_ARGB32_Premultiplied);
+            pair.fill(Qt::transparent);
+            QPainter painter(&pair);
+            painter.setRenderHint(QPainter::Antialiasing);
+            for (int eye = 0; eye < 2; ++eye) {
+                for (const Object &object : objects) {
+                    painter.setClipRect(800 * eye, 0, 800, 500);
+                    const QRectF box = object.box.translated(800 * eye + (eye ? -object.shift : object.shift), 0);
+                    painter.setPen(Qt::NoPen);
+                    painter.setBrush(object.colour);
+                    painter.drawEllipse(box);
+                    // the object's own surface: marks that move with it
+                    QRandomGenerator marks(object.seed);
+                    for (int m = 0; m < 12; ++m) {
+                        painter.setBrush(marks.bounded(2u) ? object.colour.lighter(150) : object.colour.darker(150));
+                        painter.drawEllipse(box.center() + QPointF((marks.bounded(1.0) - 0.5) * box.width() * 0.6, (marks.bounded(1.0) - 0.5) * box.height() * 0.6),
+                                            box.width() / 14, box.height() / 14);
+                    }
+                }
+            }
+            painter.end();
+            const Stereo::TwoPictures halves = Stereo::twoPictures(pair);
+            if (halves.verdict == STEREO_POLICY_TWO_PICTURES_TWO) {
+                two << QStringLiteral("scene %1: %2").arg(scene).arg(halves.counts());
+            }
+        }
+        QVERIFY2(two.isEmpty(), qPrintable(two.join(QLatin1Char('\n'))));
     }
     // The sample is Qt's smooth reduction of the whole picture, nothing else (row 1311 continuation 2, "one reduction, the
     // layer's"): a picture of fine detail, where a nearest-pixel reduction gives other pixels, reduces to exactly what

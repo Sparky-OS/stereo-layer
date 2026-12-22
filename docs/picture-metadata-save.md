@@ -22,6 +22,8 @@ if (saved.success) {
 }
 ```
 
+The candidate is compared with the eyes `Picture::load()` shows for the file, with the same choice, before the file is replaced. An unmarked picture is shown after its file's own orientation and a marked one as it is stored, so a picture stored turned (`Picture::appliedOrientation()`) is refused with that reason, untouched, and the choice stays.
+
 The codec is in `libstereo-policy`, `stereo-jpeg.h`, shared with KImageFormats. Applications never construct descriptor bytes.
 The format plugin still owns encoded image saves; this API owns metadata-only file transactions.
 

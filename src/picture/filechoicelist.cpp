@@ -4,6 +4,7 @@
 #include "stereo-policy.h"
 
 #include <QCoreApplication>
+#include <QFile>
 #include <QFileInfo>
 
 using namespace Stereo;
@@ -144,38 +145,67 @@ void FileChoiceList::setShownAsPair(bool pair)
 
 void FileChoiceList::setPairFiles(const QStringList &paths)
 {
-    m_pairFiles = paths;
+    m_pairFiles = QSet<QString>(paths.cbegin(), paths.cend());
+    m_pairFilesGiven = true;
+    refresh();
+}
+
+void FileChoiceList::setFiles(const QStringList &paths, bool video, const QStringList &pairs)
+{
+    m_files = paths;
+    m_video = video;
+    m_pairFiles = QSet<QString>(pairs.cbegin(), pairs.cend());
     m_pairFilesGiven = true;
     refresh();
 }
 
 bool FileChoiceList::pairWord(const QString &file) const { return m_pairFilesGiven ? m_pairFiles.contains(file) : m_pair; }
 
-bool FileChoiceList::shownAsPairForWriting(const QString &file) const
+bool FileChoiceList::shownAsPairForWriting(const QString &file, const Picture::Options &choice, QString *problem) const
 {
+    problem->clear();
     // one word for several files says that some are pairs, not which: the layer's own verdict of each (row 1316)
     if (m_pairFilesGiven || !m_pair || m_files.size() == 1) {
         return pairWord(file);
     }
-    return Picture::loadPair(file, QSize(256, 256), {}).isStereo();
+    // the packing the person gave the file says it (a video's too, which the layer cannot open)
+    return choice.inputLayout != Layout::None || choice.anaglyph != Anaglyph::None || pairLeavingViewAside(file, problem);
 }
 
-bool FileChoiceList::saveFits(const QString &file) const
+bool FileChoiceList::corrects(const QString &file, QString *problem) const
 {
+    problem->clear();
     const Picture::Options choice = Picture::fileChoice(file);
-    if (choice.swapEyes || (choice.view == View::Stereo && (choice.inputLayout != Layout::None || choice.anaglyph != Anaglyph::None))) {
-        // a kept swap, or the packing the person gave the file: it is shown as a pair by it
+    if (choice.view == View::Stereo && (choice.inputLayout != Layout::None || choice.anaglyph != Anaglyph::None)) {
+        // the packing the person gave the file: it is shown as a pair by it
         return true;
     }
-    // Not 3D or one eye: a correction of 3D content only where the file is a pair leaving that aside
-    return choice.view != View::Stereo && pairLeavingViewAside(file);
+    if (m_video) {
+        return choice.swapEyes;
+    }
+    // Not 3D, one eye or a swap alone: a correction of 3D content only where the file is a pair leaving the view aside (a
+    // swap kept for a picture says nothing of what it is, row 1316)
+    return (choice.view != View::Stereo || choice.swapEyes) && pairLeavingViewAside(file, problem);
+}
+
+namespace
+{
+bool jpegOrPng(const QString &path)
+{
+    QFile file(path);
+    const QByteArray start = file.open(QIODevice::ReadOnly) ? file.read(8) : QByteArray();
+    return start.startsWith("\xff\xd8") || start == QByteArray("\x89PNG\r\n\x1a\n", 8);
+}
 }
 
 void FileChoiceList::knowSave() const
 {
     if (!m_saveKnown) {
         m_saveEnabled = std::any_of(m_files.cbegin(), m_files.cend(), [this](const QString &file) {
-            return saveFits(file);
+            QString problem;
+            // known to be refused by saveCorrection(): a file that is no JPEG or PNG, and a picture stored turned, since a
+            // mark is read for the picture as stored
+            return corrects(file, &problem) && jpegOrPng(file) && Picture::appliedOrientation(file) == QImageIOHandler::TransformationNone;
         });
         m_saveKnown = true;
     }
@@ -311,7 +341,14 @@ void FileChoiceList::setSwapEyes(bool swap)
         }
         // a swap is written only into a file shown as a pair (row 1316: one in a list of several is no word for a flat
         // picture beside it); a kept swap can always be taken back
-        if (swap && (choice.view == View::Mono || !shownAsPairForWriting(file))) {
+        QString problem;
+        if (swap && (choice.view == View::Mono || !shownAsPairForWriting(file, choice, &problem))) {
+            // never dropped without a word: a file the layer cannot judge (a video, a damaged picture) says so
+            if (!problem.isEmpty()) {
+                Q_EMIT failed(QCoreApplication::translate("Stereo::FileChoiceMenu",
+                    "The eyes of %1 were not swapped: among several files, this program cannot tell whether it is shown in 3D. Swap them with only this file selected. (%2)")
+                        .arg(QFileInfo(file).fileName(), problem));
+            }
             continue;
         }
         choice.swapEyes = swap;
@@ -357,11 +394,14 @@ void FileChoiceList::save()
 {
     QStringList done;
     for (const QString &file : std::as_const(m_files)) {
-        // a correction goes only into a file it corrects as a pair (row 1316), see isSaveEnabled()
-        if (!saveFits(file)) {
+        // a correction goes only into a file it corrects as a pair (row 1316), see isSaveEnabled(); one that could not be
+        // judged, and a pair stored turned beside others, are told with the reason
+        QString problem;
+        const bool fits = corrects(file, &problem);
+        if (!fits && problem.isEmpty()) {
             continue;
         }
-        const Picture::SaveResult result = Picture::saveFileChoice(file);
+        const Picture::SaveResult result = fits ? Picture::saveFileChoice(file) : Picture::SaveResult{false, problem};
         if (result.success) {
             done.append(file);
         } else {

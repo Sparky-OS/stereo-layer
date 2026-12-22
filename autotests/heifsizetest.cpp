@@ -2,7 +2,8 @@
 // SPDX-FileCopyrightText: 2026 Daniel Campos Ramos <Capitain_Jack@yahoo.com>
 
 // heifShownSize(): a HEIF file's shown size from its boxes, without a decode (row 1316), on files built here box by box;
-// what the boxes do not settle is left to the reader (an invalid size).
+// what the boxes do not settle is left to the reader (an invalid size). heifPictureAlone(): whether the file holds anything
+// a reader could take for a mark.
 
 #include "heifsize_p.h"
 
@@ -92,6 +93,63 @@ private Q_SLOTS:
         const qint64 kept = device.pos();
         QCOMPARE(Stereo::heifShownSize(device), expected);
         QCOMPARE(device.pos(), kept);
+    }
+    // the primary picture, its tiles and its Exif block are all the file holds; anything a reader could take for a mark, a
+    // second view or a depth map is left to the reader
+    void alone_data()
+    {
+        QTest::addColumn<QByteArray>("bytes");
+        QTest::addColumn<bool>("expected");
+        const auto item = [](quint16 id, const char *type) {
+            return box("infe", be32(0x02000000) + be16(id) + be16(0) + QByteArray(type, 4) + QByteArray(1, '\0'));
+        };
+        const auto wideItem = [](quint32 id, const char *type) {
+            return box("infe", be32(0x03000000) + be32(id) + be16(0) + QByteArray(type, 4) + QByteArray(1, '\0'));
+        };
+        const auto reference = [](const char *type, quint16 from, const QList<quint16> &to) {
+            QByteArray body = be16(from) + be16(quint16(to.size()));
+            for (quint16 id : to) {
+                body += be16(id);
+            }
+            return box(type, body);
+        };
+        const auto whole = [](const QList<QByteArray> &items, const QByteArray &references, const QByteArray &more = {}, const char *type = "iinf") {
+            const QByteArray meta = be32(0) + box("hdlr", QByteArray(24, '\0')) + box("pitm", be32(0) + be16(2))
+                + box(type, be32(0) + be16(quint16(items.size())) + items.join()) + (references.isEmpty() ? QByteArray() : box("iref", be32(0) + references)) + more;
+            return box("ftyp", QByteArray("heic") + be32(0)) + box("meta", meta) + box("mdat", QByteArray(16, 'p'));
+        };
+        QTest::newRow("one picture") << whole({item(2, "hvc1")}, {}) << true;
+        QTest::newRow("a 32-bit item") << whole({wideItem(2, "hvc1")}, {}) << true;
+        QTest::newRow("tiles") << whole({item(2, "grid"), item(3, "hvc1"), item(4, "hvc1")}, reference("dimg", 2, {3, 4})) << true;
+        QTest::newRow("tiles and Exif") << whole({item(2, "grid"), item(3, "hvc1"), item(5, "Exif")}, reference("dimg", 2, {3}) + reference("cdsc", 5, {2})) << true;
+        QTest::newRow("a second picture") << whole({item(2, "hvc1"), item(3, "hvc1")}, {}) << false;
+        QTest::newRow("a depth map or a thumbnail") << whole({item(2, "hvc1"), item(3, "hvc1")}, reference("auxl", 3, {2})) << false;
+        QTest::newRow("another item's tile") << whole({item(2, "hvc1"), item(3, "hvc1")}, reference("dimg", 4, {3})) << false;
+        QTest::newRow("XMP") << whole({item(2, "hvc1"), item(3, "mime")}, reference("cdsc", 3, {2})) << false;
+        QTest::newRow("an entity group") << whole({item(2, "hvc1")}, {}, box("grpl", box("ster", be32(0)))) << false;
+        QTest::newRow("no primary among the items") << whole({item(5, "Exif")}, {}) << false;
+        QTest::newRow("no items box") << whole({item(2, "hvc1")}, {}, {}, "free") << false;
+        QTest::newRow("a reference cut short") << whole({item(2, "hvc1")}, box("dimg", be16(2) + be16(4) + be16(3))) << false;
+        QTest::newRow("not such a file") << QByteArray("\x89PNG\r\n\x1a\n0000IHDR") << false;
+        QTest::newRow("empty") << QByteArray() << false;
+    }
+    void alone()
+    {
+        QFETCH(QByteArray, bytes);
+        QFETCH(bool, expected);
+        QBuffer device(&bytes);
+        QVERIFY(device.open(QIODevice::ReadOnly));
+        QCOMPARE(Stereo::heifPictureAlone(device), expected);
+        QCOMPARE(device.pos(), 0);
+        for (qsizetype at = 0; at < bytes.size(); ++at) {
+            for (char value : {'\0', '\1', '\x7f', '\xff'}) {
+                QByteArray changed = bytes;
+                changed[at] = value;
+                QBuffer damaged(&changed);
+                QVERIFY(damaged.open(QIODevice::ReadOnly));
+                Stereo::heifPictureAlone(damaged);
+            }
+        }
     }
     // every cut and every changed byte of the boxes is survived: a size or none, never a read outside the file
     void damaged()

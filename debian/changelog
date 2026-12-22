@@ -1,10 +1,10 @@
-stereo-layer (1.26.2-1) unstable; urgency=medium
+stereo-layer (1.26.3-1) unstable; urgency=medium
 
-  * Since 1.26.0; 1.26.1 was built and never released.
-  * A picture with transparency is compared as it shows over mid grey, not
-    black: a black drawing on a transparent background had no edge left
-    over black and stayed a pair by "too little to compare"; black ink and
-    white ink are both flat now when the halves are two pictures (row 1316).
+  * Since 1.26.0; 1.26.1 and 1.26.2 were built and never released.
+  * A picture with transparency is compared as it shows over black and over
+    white, and is flat when its halves are two pictures over either: over
+    black alone a black drawing on a transparent background had no edge
+    left and stayed a pair, as mid tones do over mid grey (row 1316).
   * An unmarked picture turned by its file's own orientation (EXIF 2 to 8 in
     a JPEG, JPEG XL's and HEIF's own; an AVIF's reader applies it) is judged
     as it is shown, on every route (load(), loadPair(), the size of the
@@ -12,6 +12,20 @@ stereo-layer (1.26.2-1) unstable; urgency=medium
     fromReader()): its shape, its halves and the eyes of a pair come from
     the picture as shown, and a flat one is handed over turned as shown
     (row 1318). A marked file is read as before.
+  * New: Picture::appliedOrientation(), the orientation load() applied to
+    the picture it handed over, for a program that turns pictures itself.
+    Breaks kphotoalbum older than 6.2.0-1+stereo3d5, which turned such a
+    picture a second time.
+  * "Save the correction into the file" writes a mark only when the file
+    then shows the same two eyes as before the save, compared before the
+    file is replaced. A mark is read for the picture as stored, so an
+    unmarked picture stored turned is refused with that reason, untouched,
+    its choice kept, and the save is not offered for it, nor for a file that
+    is no JPEG or PNG.
+  * A swap kept alone does not say what a file is: its packing is decided as
+    without a choice (halves, colours), and then its eyes are swapped. Real
+    pairs taken for red-cyan by their colours stay pairs with a swap kept,
+    and a flat picture is no longer cut in two by one (row 1316).
   * A picture a thumbnail asks for that cannot be decoded whole (Qt's
     allocation limit) is read again scaled where its format's reader can
     scale (JPEG), and its halves are compared from that when each is at
@@ -19,9 +33,9 @@ stereo-layer (1.26.2-1) unstable; urgency=medium
     the log names that size and the second decode. load() still gives no
     picture for it, and now says why: a warning in the category
     org.sparky.stereo.picture names the file, its size and the limit, and
-    the new load() overloads with a problem argument give the same
-    sentence to a program. A file that cannot be opened is said the same
-    way.
+    the new load() and loadPair() overloads with a problem argument give the
+    same sentence to a program. A file that cannot be opened is said the
+    same way, by both.
   * A mark is read from all of a JPEG's marker segments before its first
     scan and all of a PNG's chunks before its picture data, wherever it
     stands, not from the first MiB only: a JPS descriptor after large
@@ -29,27 +43,32 @@ stereo-layer (1.26.2-1) unstable; urgency=medium
   * New: Picture::unmarkedInPairShape(), the files whose pair or flat
     verdict the halves decide, for a file manager to offer them the
     per-file input menu whether it shows them flat or as a pair. It reads
-    headers; a HEIF outside the shape of a pair is told by its boxes, since
-    KImageFormats' HEIF reader decodes the picture to say its size.
+    headers; a HEIF outside the shape of a pair, or one that holds nothing
+    but its picture, is told by its boxes, since KImageFormats' HEIF reader
+    decodes the picture to say its size and its mark.
   * The per-file menu's swap and save go only into files shown as pairs,
     never into a flat picture selected beside a pair; new
-    FileChoiceMenu::setFilesShownAsPair() takes a program's word per file.
-    Setting the menu's files decodes nothing: the save and the size of the
-    views are found when the menu is about to be shown (row 1316).
+    FileChoiceMenu::setFilesShownAsPair() takes a program's word per file,
+    and setFiles() with the content and the pairs gives the three at once.
+    A file the menu cannot judge (a video among several files, a picture
+    that cannot be read) is named with the reason, never left out in
+    silence. Setting the menu's files decodes nothing: the save and the size
+    of the views are found when the menu is about to be shown (row 1316).
   * debian/copyright: one stand-alone paragraph per licence (GPL-2+ and
     CC0-1.0 included), the full legal code of CC-BY-2.0, and a stanza for
     the correction tests' fifteen samples (CC0-1.0).
-  * Tests: the older swap attribute, a kept right-eye view, the line that
-    says the halves are not asked, turned and mirrored pictures judged as
-    shown on every route, a scaled read asked in the stored shape, ink on a
-    transparent background, the sample as Qt's smooth reduction, the files
-    a file manager offers the menu, marks past the first MiB, the warning
-    for a picture not decoded whole, the swap and the save per file, and
-    the menu that decides when it is shown, a HEIF's shown size read from
-    its boxes; autotests/mutants.py puts one fault at a time in and must
-    see the suite fail.
+  * Tests: the older swap attribute, a kept right-eye view, a kept swap on
+    pairs and flat pictures of every kind, the line that says the halves are
+    not asked, turned and mirrored pictures judged as shown on every route
+    and saved, a scaled read asked in the stored shape, fifteen inks and the
+    real pairs on a transparent background, the sample as Qt's smooth
+    reduction, the files a file manager offers the menu, marks past the
+    first MiB, the warning for a picture not decoded whole, the swap and the
+    save per file with a video among them, and the menu that decides when it
+    is shown, a HEIF's shown size read from its boxes; autotests/mutants.py
+    puts one fault at a time in and must see the suite fail.
 
- -- Daniel Ramos (Capitain Jack) <Capitain_Jack@yahoo.com>  Tue, 22 Dec 2026 05:56:27 +0000
+ -- Daniel Ramos (Capitain Jack) <Capitain_Jack@yahoo.com>  Tue, 22 Dec 2026 08:51:55 +0000
 
 stereo-layer (1.26.0-1) unstable; urgency=medium
 

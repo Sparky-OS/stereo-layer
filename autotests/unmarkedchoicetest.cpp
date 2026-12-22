@@ -2,13 +2,14 @@
 // SPDX-FileCopyrightText: 2026 Daniel Campos Ramos <Capitain_Jack@yahoo.com>
 
 // What the halves' question (row 1311) never touches, through the layer's public API only, so that it also runs on a
-// layer that asks it of every file: a file the person keeps a swap or one eye for (in the store, or in the older swap
-// attribute), and a .pns, are pairs with the choice applied even where their halves are two pictures, no halves line is
-// written for them and the line that says the halves are not asked is; a picture that cannot be decoded whole gets no
+// layer that asks it of every file: a file the person keeps one eye of, and a .pns, are pairs even where their halves are
+// two pictures, no halves line is written for them and the line that says the halves are not asked is; a file with only
+// a kept swap (in the store, or in the older swap attribute) is what it is without it, its eyes swapped (row 1316); a
+// picture that cannot be decoded whole gets no
 // picture from load(), with a warning that says why, and its thumbnail is judged from a second, scaled decode (row 1316);
 // an unmarked picture turned by its file's orientation (EXIF, JPEG XL) is judged as it is shown, on every route, its eyes
-// the halves of the picture as shown (row 1318); a drawing on a transparent background is flat whatever its ink (row
-// 1316); which files a file manager offers the per-file input menu for by their shape (row 1316); and a mark that lies
+// the halves of the picture as shown (row 1318); a drawing on a transparent background is flat in each of the twelve inks
+// of inkOnTransparency_data() (row 1316); which files a file manager offers the per-file input menu for by their shape (row 1316); and a mark that lies
 // past the file's first MiB is read (row 1316). The picture whose halves are two pictures is the sample of the first
 // guide drawing (twopictures/, figure 0.337).
 
@@ -235,39 +236,66 @@ private Q_SLOTS:
         QCOMPARE(halvesLines(), 2);
     }
 
-    // a stored "Swap left and right eyes": a pair, its eyes swapped, in the viewer and in the thumbnail
+    // A kept "Swap left and right eyes" alone does not say what the file is (row 1316): its packing is decided exactly as with
+    // no choice, then the eyes are swapped, in the store or in the older swap attribute (user.stereo-policy.swap-eyes),
+    // for the viewer and the thumbnail. A drawing stays flat, a real pair stays a pair with its eyes swapped, the three
+    // pairs the colour test alone takes for red and cyan (row 1314) stay pairs, a red-cyan picture stays what it was, and
+    // a .pns stays the pair its name says.
+    void keptSwap_data()
+    {
+        QTest::addColumn<QString>("sample");
+        QTest::addColumn<QString>("name");
+        QTest::addColumn<bool>("attribute");
+        const QString drawing = QStringLiteral("guide-drawing-01-workflow-six-steps-white");
+        QTest::newRow("a flat drawing") << drawing << QStringLiteral("s-drawing.png") << false;
+        QTest::newRow("a flat drawing, the older attribute") << drawing << QStringLiteral("s-drawing-a.png") << true;
+        QTest::newRow("a real pair") << QStringLiteral("473y-21-bark-real-photograph-Robbie-Sproule-CC-BY-2.0-side-by-side-3840x1080") << QStringLiteral("s-pair.png") << false;
+        QTest::newRow("a real pair, the older attribute")
+            << QStringLiteral("473y-21-bark-real-photograph-Robbie-Sproule-CC-BY-2.0-side-by-side-3840x1080") << QStringLiteral("s-pair-a.png") << true;
+        QTest::newRow("pov-popped-objects-in-front") << QStringLiteral("pov-popped-objects-in-front-3840x1080") << QStringLiteral("s-popped.png") << false;
+        QTest::newRow("pov-moved-between-shots") << QStringLiteral("pov-moved-between-shots-2880x1080") << QStringLiteral("s-moved.png") << false;
+        QTest::newRow("pov-vertical-misaligned-3px") << QStringLiteral("pov-vertical-misaligned-3px-2880x1080") << QStringLiteral("s-vertical.png") << false;
+        QTest::newRow("a red-cyan picture in the band") << QStringLiteral("made-colour-473y-21-bark-real-photograph-Robbie-Sproule-CC-BY-2.0-3840x1080-1920x800")
+                                                        << QStringLiteral("s-red-cyan.png") << false;
+        QTest::newRow("a red-cyan picture whose halves are two") << QStringLiteral("made-colour-SparkyStereoMarbleAtlantic-7680x2160-1920x800")
+                                                                 << QStringLiteral("s-red-cyan-flat.png") << false;
+        QTest::newRow("a drawing named .pns") << drawing << QStringLiteral("s-named.pns") << false;
+    }
     void keptSwap()
     {
-        const QImage image = twoPictures();
-        const QString path = write(QStringLiteral("swapped.png"), image);
-        Picture::Options swap;
-        swap.swapEyes = true;
-        QVERIFY(Picture::setFileChoice(path, swap));
-        messages.clear();
-        const Picture shown = Picture::load(path, {}, OutputMode::Stereo);
-        QVERIFY2(shown.isStereo(), "a file with a kept swap is flat");
-        QCOMPARE(shown.left.convertToFormat(QImage::Format_RGB32), image.copy(image.width() / 2, 0, image.width() / 2, image.height()));
-        QVERIFY2(Picture::loadPair(path, QSize(256, 256), {}).isStereo(), "its thumbnail is flat");
-        QCOMPARE(halvesLines(), 0);
-        QCOMPARE(notAskedLines(), 2);
-    }
-
-    // a swap an earlier version kept in the file's attribute user.stereo-policy.swap-eyes (still read): kept like a stored one
-    void olderSwapAttribute()
-    {
-        const QImage image = twoPictures();
-        const QString path = write(QStringLiteral("swapped-by-attribute.png"), image);
-        if (!Picture::setUserSwapEyes(path, true)) {
-            QSKIP("the file system here keeps no extended attributes");
+        QFETCH(QString, sample);
+        QFETCH(QString, name);
+        QFETCH(bool, attribute);
+        const QImage image = QImage(QStringLiteral(TWOPICTURES_DIR "/samples/") + sample + QStringLiteral(".png")).convertToFormat(QImage::Format_RGB32);
+        QVERIFY(!image.isNull());
+        const QString path = write(name, image);
+        const Picture before = Picture::load(path, {}, OutputMode::Stereo);
+        const bool smallBefore = Picture::loadPair(path, QSize(256, 256), {}).isStereo();
+        if (attribute) {
+            if (!Picture::setUserSwapEyes(path, true)) {
+                QSKIP("the file system here keeps no extended attributes");
+            }
+            QVERIFY(Picture::userSwapEyes(path));
+        } else {
+            Picture::Options swap;
+            swap.swapEyes = true;
+            QVERIFY(Picture::setFileChoice(path, swap));
         }
-        QVERIFY(Picture::userSwapEyes(path));
-        messages.clear();
-        const Picture shown = Picture::load(path, {}, OutputMode::Stereo);
-        QVERIFY2(shown.isStereo(), "a file with the older swap attribute is flat");
-        QCOMPARE(shown.left.convertToFormat(QImage::Format_RGB32), image.copy(image.width() / 2, 0, image.width() / 2, image.height()));
-        QVERIFY2(Picture::loadPair(path, QSize(256, 256), {}).isStereo(), "its thumbnail is flat");
-        QCOMPARE(halvesLines(), 0);
-        QCOMPARE(notAskedLines(), 2);
+        const Picture after = Picture::load(path, {}, OutputMode::Stereo);
+        QCOMPARE(after.isStereo(), before.isStereo());
+        QCOMPARE(after.anaglyph, before.anaglyph);
+        QCOMPARE(after.source, before.source);
+        QCOMPARE(Picture::loadPair(path, QSize(256, 256), {}).isStereo(), smallBefore);
+        QCOMPARE(after.left, before.right);
+        QCOMPARE(after.right, before.left);
+        if (name.contains(QLatin1String("popped")) || name.contains(QLatin1String("moved")) || name.contains(QLatin1String("vertical"))
+            || name.contains(QLatin1String("s-pair")) || name.endsWith(QLatin1String(".pns"))) {
+            QVERIFY2(after.isStereo() && after.anaglyph == Picture::AnaglyphColorPair::None, "a pair with a kept swap is not shown as a pair");
+        }
+        if (name.contains(QLatin1String("s-drawing"))) {
+            QVERIFY2(!after.isStereo(), "a flat drawing with a kept swap is cut in two");
+        }
+        QVERIFY(Picture::setFileChoice(path, {}));
     }
 
     // a stored one-eye view: the chosen eye, not the whole picture
@@ -355,6 +383,72 @@ private Q_SLOTS:
         QCOMPARE(Picture::loadPair(path, QSize(128, 128), {}).isStereo(), !drawing);
         QCOMPARE(Picture::load(path, {}, OutputMode::Stereo).isStereo(), !drawing);
     }
+
+    // A thumbnail that gets no picture says why in the same words and the same category, as a warning, also where debug lines
+    // are off (row 1316): a file that cannot be opened, and one that cannot be decoded, scaled or whole.
+    void thumbnailSaysWhy()
+    {
+        const QString broken = dir.filePath(QStringLiteral("broken.png"));
+        {
+            QFile file(broken);
+            QVERIFY(file.open(QIODevice::WriteOnly) && file.write("no picture") > 0);
+        }
+        const QString absent = dir.filePath(QStringLiteral("absent-thumbnail.png"));
+        QLoggingCategory::setFilterRules(QStringLiteral("*.debug=false"));
+        messages.clear();
+        QVERIFY(!Picture::loadPair(broken, QSize(256, 256), {}).isStereo());
+        const QStringList undecoded = messages;
+        messages.clear();
+        QVERIFY(!Picture::loadPair(absent, QSize(256, 256), {}).isStereo());
+        const QStringList unopened = messages;
+        QLoggingCategory::setFilterRules(QStringLiteral("org.sparky.stereo.picture.debug=true"));
+        QVERIFY2(undecoded.size() == 1 && undecoded.first().startsWith(broken + QStringLiteral(" could not be decoded: ")), qPrintable(undecoded.join(QLatin1Char('\n'))));
+        QVERIFY2(unopened.size() == 1 && unopened.first().startsWith(absent + QStringLiteral(" could not be opened: ")), qPrintable(unopened.join(QLatin1Char('\n'))));
+    }
+
+    // API 1.26.3 begins
+    // loadPair()'s overload hands the same sentence to a program, and nothing where the file was judged, a pair or flat
+    void thumbnailHandsOnWhy()
+    {
+        const QString broken = dir.filePath(QStringLiteral("broken-too.png"));
+        {
+            QFile file(broken);
+            QVERIFY(file.open(QIODevice::WriteOnly) && file.write("no picture") > 0);
+        }
+        QString problem;
+        QVERIFY(!Picture::loadPair(broken, QSize(256, 256), {}, &problem).isStereo());
+        QVERIFY2(problem.startsWith(broken + QStringLiteral(" could not be decoded: ")), qPrintable(problem));
+        QVERIFY(!Picture::loadPair(write(QStringLiteral("judged.png"), twoPictures()), QSize(256, 256), {}, &problem).isStereo());
+        QVERIFY2(problem.isEmpty(), qPrintable(problem));
+    }
+
+    // appliedOrientation() is the turn load() applies, for a program that turns pictures itself (KPhotoAlbum): turning the
+    // stored picture by it gives what load() hands over, and it is none where load() hands the picture over as stored (a
+    // marked file, an upright one).
+    void appliedOrientation_data()
+    {
+        QTest::addColumn<int>("orientation");
+        QTest::addColumn<bool>("marked");
+        for (int orientation = 1; orientation <= 8; ++orientation) {
+            QTest::addRow("orientation %d", orientation) << orientation << false;
+            QTest::addRow("orientation %d, marked", orientation) << orientation << true;
+        }
+    }
+    void appliedOrientation()
+    {
+        QFETCH(int, orientation);
+        QFETCH(bool, marked);
+        const QImage photo = realPair().copy(0, 0, 192, 144);
+        const QString path = dir.filePath(QStringLiteral("applied-%1.%2").arg(orientation).arg(marked ? QStringLiteral("jps") : QStringLiteral("jpg")));
+        QVERIFY(writeTurnedJpeg(path, photo, orientation));
+        // the file's own orientation, as Qt's JPEG reader names it (the JPS reader reports none)
+        const QImageIOHandler::Transformations own = QImageReader(path, "jpeg").transformation();
+        QCOMPARE(own == QImageIOHandler::TransformationNone, orientation == 1);
+        QCOMPARE(Picture::appliedOrientation(path), marked ? QImageIOHandler::Transformations(QImageIOHandler::TransformationNone) : own);
+        const Picture picture = Picture::load(path, {}, OutputMode::Stereo);
+        QCOMPARE(picture.original.size(), !marked && orientation >= 5 ? photo.size().transposed() : photo.size());
+    }
+    // API 1.26.3 ends
 
     // load()'s overload that says why there is no picture (row 1316): the same sentence as the warning, empty with a picture
     void notDecodedWholeSaid()
@@ -583,13 +677,16 @@ private Q_SLOTS:
         QCOMPARE(halvesLines(), 0);
     }
 
-    // A drawing on a transparent background, in black ink or in white: flat on both routes, its halves two pictures
-    // (row 1316). Over black the black drawing had no edge left and was a pair by "too little to compare".
+    // A drawing on a transparent background, in twelve inks from black to white: flat on both routes, its halves two
+    // pictures (row 1316). Asked over one ground, the ink as bright as the ground has no edge left: black over black
+    // (1.26.0), #6e6e6e to #8c8c8c and the red #e63946 over mid grey (1.26.1, 1.26.2).
     void inkOnTransparency_data()
     {
         QTest::addColumn<QColor>("ink");
-        QTest::newRow("black ink") << QColor(Qt::black);
-        QTest::newRow("white ink") << QColor(Qt::white);
+        for (const char *ink : {"#000000", "#404040", "#6e6e6e", "#777777", "#808080", "#8c8c8c", "#a0a0a0", "#c0c0c0", "#e63946", "#3daee9",
+                 "#2778c8", "#ffffff"}) {
+            QTest::newRow(ink) << QColor(QLatin1String(ink));
+        }
     }
     void inkOnTransparency()
     {
@@ -600,6 +697,60 @@ private Q_SLOTS:
         QVERIFY2(!Picture::loadPair(path, QSize(256, 256), {}).isStereo(), qPrintable(messages.join(QLatin1Char('\n'))));
         QCOMPARE(halvesLines(), 2);
         QVERIFY(said(QStringLiteral("flat: the halves are two pictures")));
+    }
+
+    // The save into a file stored turned (row 1318): what the person sees after it, reloaded in any program, are the eyes of
+    // before it; a save that cannot give that is refused with its reason, the file untouched and the choice kept. A mark is
+    // read for the picture as stored, so an unmarked picture turned by orientation 2, 3, 4, 6 or 8 is refused, whether the
+    // person kept a packing, a swap alone or Not 3D; an upright one is saved.
+    void savedTurned_data()
+    {
+        QTest::addColumn<int>("orientation");
+        QTest::addColumn<QString>("kept");
+        for (int orientation : {1, 2, 3, 4, 6, 8}) {
+            for (const char *kept : {"packing", "swap", "not 3D"}) {
+                QTest::addRow("orientation %d, %s", orientation, kept) << orientation << QString::fromLatin1(kept);
+            }
+        }
+    }
+    void savedTurned()
+    {
+        QFETCH(int, orientation);
+        QFETCH(QString, kept);
+        const QImage wide = realPair().scaled(2400, 675, Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
+        const QImage stored = orientation == 6 ? wide.transformed(QTransform().rotate(-90)) : orientation == 8 ? wide.transformed(QTransform().rotate(90)) : wide;
+        const QString path = dir.filePath(QStringLiteral("saved-%1-%2.jpg").arg(orientation).arg(kept.left(3)));
+        QVERIFY(writeTurnedJpeg(path, stored, orientation));
+        QCOMPARE(QImageReader(path).transformation() == QImageIOHandler::TransformationNone, orientation == 1);
+        Picture::Options choice;
+        if (kept == QLatin1String("packing")) {
+            choice.inputLayout = Picture::Layout::SideBySide;
+            choice.inputOrder = Picture::EyeOrder::RightFirst;
+        } else if (kept == QLatin1String("swap")) {
+            choice.swapEyes = true;
+        } else {
+            choice.view = Picture::View::Mono;
+        }
+        QVERIFY(Picture::setFileChoice(path, choice));
+        const Picture before = Picture::load(path, {}, OutputMode::Stereo);
+        QCOMPARE(before.isStereo(), kept != QLatin1String("not 3D"));
+        const auto bytes = [&path]() {
+            QFile file(path);
+            return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
+        };
+        const QByteArray was = bytes();
+        const Picture::SaveResult saved = Picture::saveFileChoice(path);
+        const Picture after = Picture::load(path, {}, OutputMode::Stereo);
+        QCOMPARE(after.isStereo(), before.isStereo());
+        QVERIFY2(after.left == before.left && after.right == before.right && (before.isStereo() || after.original == before.original),
+            "the file shows other eyes after the save than before it");
+        QCOMPARE(saved.success, orientation == 1);
+        QCOMPARE(Picture::hasFileChoice(path), !saved.success);
+        QCOMPARE(bytes() == was, !saved.success);
+        if (!saved.success) {
+            QVERIFY2(saved.error.startsWith(QStringLiteral("The picture is stored turned")), qPrintable(saved.error));
+        }
+        QVERIFY(Picture::setFileChoice(path, {}));
     }
 
     // The files a file manager offers the per-file input menu for by their shape (row 1316): unmarked, a pair's shape as

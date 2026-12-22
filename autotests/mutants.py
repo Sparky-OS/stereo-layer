@@ -20,12 +20,14 @@ import subprocess
 import sys
 
 PICTURE = 'src/picture/picture.cpp'
-TESTS = 'unmarkedchoicetest|twopicturestest|unmarkedwidetest|filechoiceqmltest|heifsizetest'
+TESTS = 'unmarkedchoicetest|picturesavetest|twopicturestest|unmarkedwidetest|filechoiceqmltest|heifsizetest'
 
 # name: (file, text, replacement, times the text is there, the rule it breaks)
 MUTATIONS = {
-    'swapkept': (PICTURE, 'facts->kept = stored.swapEyes || swapKept || ', 'facts->kept = stored.swapEyes || ', 1,
-                 'a swap kept in the older attribute stops the halves\' question'),
+    'swapkept': (PICTURE, 'facts->kept = stored.view == ', 'facts->kept = stored.swapEyes || stored.view == ', 1,
+                 'a swap kept alone does not say what a file is: its halves and its colours are asked as without it'),
+    'swapkept-attribute': (PICTURE, 'facts->kept = stored.view == ', 'facts->kept = swapKept || stored.view == ', 1,
+                           'the same for a swap kept in the older attribute'),
     'righteye': (PICTURE, ' || stored.view == Picture::View::RightOnly;', ';', 1,
                  'a kept right-eye view stops the halves\' question'),
     'notasked': (PICTURE, '        logNotAsked(own, decision.panorama, shape, decision.anaglyph, why);', '        (void)why;', 1,
@@ -50,9 +52,15 @@ MUTATIONS = {
                     'an unmarked picture is judged and handed over as it is shown, after its own orientation'),
     'heif-turn': ('src/picture/heifsize.cpp', 'return turned ? size.transposed() : size;', 'return size;', 1,
                   'a HEIF turned a quarter by its own box is as large as it is shown'),
+    'heif-alone': ('src/picture/heifsize.cpp', 'return box.type == "grpl";', 'return false;', 1,
+                   'a HEIF with an entity group (a stereo pair is one) is not called unmarked from its boxes'),
     'per-file-swap': ('src/picture/filechoicelist.cpp',
-                      '        if (swap && (choice.view == View::Mono || !shownAsPairForWriting(file))) {\n            continue;\n        }\n', '', 1,
+                      '        if (swap && (choice.view == View::Mono || !shownAsPairForWriting(file, choice, &problem))) {', '        if (false) {', 1,
                       'the swap goes only into the files shown as pairs'),
+    'save-eyes': ('src/picture/picturesave.cpp', '                || !equalPixels(chosen.left, actual.left) || !equalPixels(chosen.right, actual.right)))',
+                  '                ))', 1, 'the save compares the candidate\'s eyes with those load() shows before it writes the file'),
+    'two-grounds': ('src/picture/twopictures.cpp', 'return weight(other) > weight(over) ? other : over;', 'return over;', 1,
+                    'a picture with transparency is asked over black and over white, not over one ground'),
     'header-1mib': (PICTURE, 'QByteArray header = file.seek(0) ? file.read(jpeg ? end : std::max<qint64>(end, 1024 * 1024)) : QByteArray();',
                     'QByteArray header = file.seek(0) ? file.read(1024 * 1024) : QByteArray();', 1,
                     'a mark is read from all the marker segments or chunks before the picture data, not the first MiB'),

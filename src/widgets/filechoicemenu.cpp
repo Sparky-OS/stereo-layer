@@ -157,6 +157,11 @@ void FileChoiceMenu::setShownAsOneView(const QList<Picture::Layout> &layouts) { 
 
 void FileChoiceMenu::setFiles(const QStringList &paths) { d->list->setFiles(paths); }
 
+void FileChoiceMenu::setFiles(const QStringList &paths, Content content, const QStringList &shownAsPair)
+{
+    d->list->setFiles(paths, content == Content::Video, shownAsPair);
+}
+
 Enable3DAction::Enable3DAction(QObject *parent)
     : QAction(FileChoiceList::enable3DText(), parent)
 {

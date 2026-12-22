@@ -7,6 +7,7 @@
 #include <QByteArrayView>
 #include <QIODevice>
 #include <QList>
+#include <QSet>
 #include <QtEndian>
 
 #include <algorithm>
@@ -203,6 +204,75 @@ QSize sizeFromMeta(const QByteArray &meta)
     }
     return turned ? size.transposed() : size;
 }
+
+bool aloneInMeta(const QByteArray &meta)
+{
+    if (meta.size() < 4) {
+        return false;
+    }
+    const auto parts = boxes(QByteArrayView(meta).sliced(4));
+    if (!parts || std::any_of(parts->cbegin(), parts->cend(), [](const Box &box) {
+            return box.type == "grpl";
+        })) {
+        return false;
+    }
+    const auto pitm = only(*parts, "pitm");
+    const auto iinf = only(*parts, "iinf");
+    if (!pitm || !iinf) {
+        return false;
+    }
+    Fields primary(*pitm);
+    const quint32 primaryItem = (primary.take(4) >> 24) == 0 ? primary.take(2) : primary.take(4);
+    // the tiles the primary picture is made of: its 'dimg' references
+    QSet<quint32> own{primaryItem};
+    for (const Box &references : *parts) {
+        if (references.type != "iref") {
+            continue;
+        }
+        Fields head(references.body);
+        const int itemBytes = (head.take(4) >> 24) == 0 ? 2 : 4;
+        const auto each = head.good() ? boxes(head.rest()) : std::nullopt;
+        if (!each) {
+            return false;
+        }
+        for (const Box &reference : *each) {
+            Fields fields(reference.body);
+            const quint32 from = fields.take(itemBytes);
+            const quint32 count = fields.take(2);
+            for (quint32 k = 0; k < count; ++k) {
+                const quint32 to = fields.take(itemBytes);
+                if (reference.type == "dimg" && from == primaryItem) {
+                    own.insert(to);
+                }
+            }
+            if (!fields.good()) {
+                return false;
+            }
+        }
+    }
+    Fields information(*iinf);
+    information.take((information.take(4) >> 24) == 0 ? 2 : 4);
+    const auto entries = information.good() ? boxes(information.rest()) : std::nullopt;
+    if (!primary.good() || !entries) {
+        return false;
+    }
+    bool found = false;
+    for (const Box &entry : *entries) {
+        Fields fields(entry.body);
+        const quint32 version = fields.take(4) >> 24;
+        if (entry.type != "infe" || version < 2) {
+            return false;
+        }
+        const quint32 item = fields.take(version == 2 ? 2 : 4);
+        fields.take(2);
+        const quint32 type = fields.take(4);
+        if (!fields.good() || (!own.contains(item) && type != qFromBigEndian<quint32>("Exif"))) {
+            return false;
+        }
+        found = found || item == primaryItem;
+    }
+    return found;
+}
 }
 
 QSize heifShownSize(QIODevice &device)
@@ -211,5 +281,13 @@ QSize heifShownSize(QIODevice &device)
     const QByteArray meta = metaBox(device);
     device.seek(kept);
     return sizeFromMeta(meta);
+}
+
+bool heifPictureAlone(QIODevice &device)
+{
+    const qint64 kept = device.pos();
+    const QByteArray meta = metaBox(device);
+    device.seek(kept);
+    return aloneInMeta(meta);
 }
 }

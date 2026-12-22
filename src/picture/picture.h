@@ -3,6 +3,7 @@
 
 #pragma once
 #include <QImage>
+#include <QImageIOHandler>
 #include <QString>
 #include <stereo_layer_export.h>
 
@@ -90,6 +91,9 @@ public:
     // decoded to fit within bound where the reader can, and the views scaled so that the pair side by side fits bound.
     // A file that cannot be a pair (no mark, no stereo format, no stereo shape) is not decoded: the result is empty.
     static Picture loadPair(const QString &path, const QSize &bound, const Options &options);
+    // The same, saying why where the file could not be opened or decoded (a file that is no picture included), as load()
+    // does; problem is empty where the file was judged, a pair or not.
+    static Picture loadPair(const QString &path, const QSize &bound, const Options &options, QString *problem);
     static Picture loadPair(
         const QString &path, const QSize &bound, const Options &options, const DepthOptions &depthOptions, DepthPicture depthPicture);
     // Continue a reader whose primary image was already decoded, including an in-memory edited document.
@@ -137,9 +141,15 @@ public:
     // wrong either way. A file manager offers such a file's per-file input menu whether it shows it flat or as a pair
     // (row 1316). The person's stored choice is not read. Reads the file's header (all of a JPEG's marker
     // segments and a PNG's chunks before its picture data), its size first, and asks for no picture. Some of KImageFormats'
-    // and Qt's readers decode to say their size (measured: HEIF's and XBM's): a HEIF outside that shape is told by its boxes
-    // instead, one inside it takes its reader's decode.
+    // and Qt's readers decode to say their size (measured: HEIF's and XBM's): a HEIF outside that shape, or one that holds
+    // nothing but its picture, is told by its boxes instead; one with something more takes its reader's decode.
     static bool unmarkedInPairShape(const QString &path);
+    // The turn load() applies to the file at path before it hands it over (row 1318): the file's own orientation where the
+    // picture is handed over as shown (an unmarked picture, and any JPEG XL), none for a marked file, which is handed over
+    // as stored, and none where the file's reader turns the picture itself and reports none (AVIF's). For a program that
+    // turns pictures itself (an album's own rotation, the EXIF orientation it read): it turns only by what is left, never
+    // again by this. Reads the file's header.
+    static QImageIOHandler::Transformations appliedOrientation(const QString &path);
     static QString colorDisclaimer();
     // The user's correction stored with a file whose mark has its eyes the wrong way round (stereo-policy.h,
     // stereo_policy_file_swap_eyes()). load() and loadPair() apply it over the file's mark, on top of
@@ -189,6 +199,9 @@ public:
     // descriptor (a PNG loses its sTER chunk); LeftOnly/RightOnly keep both views. The legacy swap xattr is consumed on
     // success. A PNG takes only what sTER describes (PNG Extensions 1.4.0, 3.6): two pictures side by side, cut where
     // its decoder cuts them; anything else is refused with the reason.
+    // The result is loaded as any program loads it and its eyes compared with those load() shows before the save; where they
+    // would not be the same (an unmarked picture stored turned: a mark is read for the picture as stored, and the save
+    // changes no pixel), it is refused with that reason.
     // What is saved is the file as load(path, options) shows it: the caller's options together with the file's
     // stored choice (setFileChoice()), combined as load() combines them. On success the file carries all of it, so
     // the stored choice is cleared here, for every program, and the file's thumbnails are made again; the caller clears

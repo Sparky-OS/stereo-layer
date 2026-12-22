@@ -62,6 +62,10 @@ public:
     // is never given a swap. setShownAsPair() returns to one word for the list.
     void setFilesShownAsPair(const QStringList &paths);
 
+    // setContent(), setFiles() and setFilesShownAsPair() in one: the per-file store is read once, not three times. For a
+    // program that fills the menu for many files, best when the menu is about to be shown.
+    void setFiles(const QStringList &paths, Content content, const QStringList &shownAsPair);
+
     // The packings the program cannot show in 3D where this menu is: their entries stay and say that one view is
     // shown here. None by default.
     void setShownAsOneView(const QList<Picture::Layout> &layouts);

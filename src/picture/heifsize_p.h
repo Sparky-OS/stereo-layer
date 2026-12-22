@@ -14,4 +14,10 @@ namespace Stereo
 // an AVIF, whose reader says its size without a decode, a 'clap' crop, a damaged box): the reader is asked then. The
 // device's position is kept.
 QSize heifShownSize(QIODevice &device);
+// Whether the boxes show that the file holds its primary picture and nothing else a reader could take for a mark, a second
+// view or a depth map: every item is the primary picture, a tile it is made of ('dimg') or its Exif block, and no entity
+// group stands in the file (a stereo pair is one, 'ster', ISO/IEC 23008-12:2025 6.8.5). False where the boxes do not say
+// so (XMP, an auxiliary image, a thumbnail, a damaged box): the reader is asked then, which decodes (row 1316). The
+// device's position is kept.
+bool heifPictureAlone(QIODevice &device);
 }

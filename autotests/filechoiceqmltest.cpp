@@ -10,6 +10,7 @@
 #include <QDBusMessage>
 #include <QDir>
 #include <QFile>
+#include <QImageReader>
 #include <QQmlComponent>
 #include <QQmlEngine>
 #include <QQuickItem>
@@ -520,6 +521,126 @@ private Q_SLOTS:
         swap->trigger();
         QVERIFY(!Picture::hasFileChoice(pair) && !Picture::hasFileChoice(drawing));
     }
+
+    // Row 1316: a file of the list the layer cannot judge (a video among pictures, in a program that says one word for the
+    // list) is never dropped without a word: failed() names it with the reason, and the pair still gets its swap.
+    void aFileThatCannotBeJudgedIsTold()
+    {
+        const QString pair = m_dir.filePath(QStringLiteral("told-pair.png"));
+        const QString other = m_dir.filePath(QStringLiteral("told-pair-2.png"));
+        const QString video = m_dir.filePath(QStringLiteral("told-film.mkv"));
+        const QImage bark = QImage(QStringLiteral(TWOPICTURES_DIR "/samples/473y-21-bark-real-photograph-Robbie-Sproule-CC-BY-2.0-side-by-side-3840x1080.png"));
+        QVERIFY(bark.save(pair) && bark.save(other));
+        {
+            QFile file(video);
+            QVERIFY(file.open(QIODevice::WriteOnly) && file.write(QByteArray::fromHex("1a45dfa3") + QByteArray(200, 'v')) > 0);
+        }
+        for (FileChoiceMenu::Content content : {FileChoiceMenu::Content::Picture, FileChoiceMenu::Content::Video}) {
+            FileChoiceMenu menu;
+            QStringList told;
+            connect(&menu, &FileChoiceMenu::failed, this, [&told](const QString &message) {
+                told << message;
+            });
+            menu.setContent(content);
+            menu.setFiles({pair, video, other});
+            menu.setShownAsPair(true);
+            menu.swapEyesAction()->trigger();
+            QVERIFY(Picture::fileChoice(pair).swapEyes && Picture::fileChoice(other).swapEyes);
+            QVERIFY(!Picture::hasFileChoice(video));
+            QVERIFY2(told.size() == 1 && told.first().contains(QStringLiteral("told-film.mkv")) && told.first().contains(QStringLiteral("could not be decoded")),
+                qPrintable(told.join(QLatin1Char('\n'))));
+            // a video given a packing by the person is known to be a pair, and one alone is the program's word
+            Picture::Options given;
+            given.inputLayout = Picture::Layout::TopAndBottom;
+            QVERIFY(Picture::setFileChoice(video, given));
+            QVERIFY(Picture::setFileChoice(pair, {}) && Picture::setFileChoice(other, {}));
+            told.clear();
+            menu.setFiles({pair, video, other});
+            menu.swapEyesAction()->trigger();
+            QVERIFY(told.isEmpty() && Picture::fileChoice(video).swapEyes);
+            QVERIFY(Picture::setFileChoice(video, {}) && Picture::setFileChoice(pair, {}) && Picture::setFileChoice(other, {}));
+        }
+    }
+
+    // Row 1318: the save is not offered for a picture stored turned, whose mark would be read for the picture as stored (the
+    // save refuses it); the same picture upright is offered it. And no save for a kept swap that corrects no pair.
+    void aSaveKnownToBeRefusedIsNotOffered()
+    {
+        const QImage bark = QImage(QStringLiteral(TWOPICTURES_DIR "/samples/473y-21-bark-real-photograph-Robbie-Sproule-CC-BY-2.0-side-by-side-3840x1080.png"))
+                                .convertToFormat(QImage::Format_RGB32)
+                                .scaled(1920, 540, Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
+        // an EXIF block whose orientation (TIFF tag 274) is 3, turned half round
+        const QByteArray exif = QByteArray::fromHex("ffe100224578696600004d4d002a00000008000101120003000000010003000000000000");
+        const auto offered = [](const QString &path) {
+            FileChoiceMenu menu;
+            menu.setFiles({path});
+            menu.setShownAsPair(true);
+            Q_EMIT menu.aboutToShow();
+            const QList<QAction *> all = menu.findChildren<QAction *>();
+            return std::any_of(all.cbegin(), all.cend(), [](const QAction *action) {
+                return action->text() == FileChoice().saveText() && action->isEnabled();
+            });
+        };
+        for (const bool swap : {false, true}) {
+            for (const bool turned : {false, true}) {
+                const QString path = m_dir.filePath(QStringLiteral("save-%1-%2.jpg").arg(swap).arg(turned));
+                QVERIFY(bark.save(path, "JPEG", 92));
+                if (turned) {
+                    QFile file(path);
+                    QVERIFY(file.open(QIODevice::ReadOnly));
+                    QByteArray jpeg = file.readAll();
+                    file.close();
+                    jpeg.insert(2, exif);
+                    QVERIFY(file.open(QIODevice::WriteOnly) && file.write(jpeg) == jpeg.size());
+                    file.close();
+                    QCOMPARE(QImageReader(path).transformation(), QImageIOHandler::Transformations(QImageIOHandler::TransformationRotate180));
+                }
+                Picture::Options choice;
+                choice.swapEyes = swap;
+                choice.inputLayout = swap ? Picture::Layout::None : Picture::Layout::SideBySide;
+                QVERIFY(Picture::setFileChoice(path, choice));
+                QCOMPARE(offered(path), !turned);
+                QVERIFY(Picture::setFileChoice(path, {}));
+            }
+        }
+        // the same pair in a format no mark is written into
+        const QString other = m_dir.filePath(QStringLiteral("save-other.bmp"));
+        QVERIFY(bark.save(other, "BMP"));
+        Picture::Options packing;
+        packing.inputLayout = Picture::Layout::SideBySide;
+        QVERIFY(Picture::setFileChoice(other, packing));
+        QVERIFY2(!offered(other), "a save is offered for a BMP");
+        QVERIFY(Picture::setFileChoice(other, {}));
+        const QString drawing = m_dir.filePath(QStringLiteral("save-drawing.png"));
+        QVERIFY(QImage(QStringLiteral(TWOPICTURES_DIR "/samples/guide-drawing-01-workflow-six-steps-white.png")).save(drawing));
+        Picture::Options swap;
+        swap.swapEyes = true;
+        QVERIFY(Picture::setFileChoice(drawing, swap));
+        QVERIFY2(!offered(drawing), "a save is offered for a flat drawing with a kept swap");
+        QVERIFY(Picture::setFileChoice(drawing, {}));
+    }
+
+    // API 1.26.3 begins
+    // The files, their kind and the files shown as pairs given at once: the same state as the three setters give, one after
+    // the other (row 1316: a file manager fills the menu for thousands of files, and each setter reads the store)
+    void theFilesAtOnce()
+    {
+        const QString pair = m_dir.filePath(QStringLiteral("once-pair.png"));
+        const QString drawing = m_dir.filePath(QStringLiteral("once-drawing.png"));
+        QVERIFY(QImage(64, 24, QImage::Format_RGB32).save(pair) && QImage(64, 24, QImage::Format_RGB32).save(drawing));
+        FileChoiceMenu menu;
+        menu.setFiles({drawing, pair}, FileChoiceMenu::Content::Picture, {pair});
+        QCOMPARE(menu.files(), QStringList({drawing, pair}));
+        QCOMPARE(menu.content(), FileChoiceMenu::Content::Picture);
+        QVERIFY(menu.swapEyesAction()->isEnabled());
+        menu.swapEyesAction()->trigger();
+        QVERIFY(Picture::fileChoice(pair).swapEyes && !Picture::hasFileChoice(drawing));
+        QVERIFY(Picture::setFileChoice(pair, {}));
+        menu.setFiles({drawing}, FileChoiceMenu::Content::Video, {});
+        QCOMPARE(menu.content(), FileChoiceMenu::Content::Video);
+        QVERIFY(!menu.swapEyesAction()->isEnabled());
+    }
+    // API 1.26.3 ends
 
     // The program's word per file (row 1316, Dolphin +stereo3d12): the files it shows as pairs. The swap is offered when
     // one of them is, or when a file keeps a swap to take back, and written only into those; the save goes only into a
