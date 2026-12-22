@@ -57,7 +57,7 @@ MUTATIONS = {
     'per-file-swap': ('src/picture/filechoicelist.cpp',
                       '        if (swap && (choice.view == View::Mono || !shownAsPairForWriting(file, choice, &problem))) {', '        if (false) {', 1,
                       'the swap goes only into the files shown as pairs'),
-    'save-asked-at-opening': ('src/picture/filechoicelist.cpp', '            return Picture::hasFileChoice(file);', '            QString problem;\n            return corrects(file, &problem);', 1,
+    'save-asked-at-opening': ('src/picture/filechoicelist.cpp', '[](const QString &file) {\n            return Picture::hasFileChoice(file);', '[this](const QString &file) {\n            QString problem;\n            return corrects(file, &problem);', 1,
                               'whether the save is offered is the store\'s answer: no file is opened for it when the menu opens'),
     'view-size-once': ('src/picture/filechoicelist.cpp', '    if (question != m_viewSizeAsked) {', '    if (true) {', 1,
                        'the size of the views is asked of a file once for as long as it and its choice stay'),

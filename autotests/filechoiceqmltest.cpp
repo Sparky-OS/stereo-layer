@@ -817,33 +817,39 @@ private Q_SLOTS:
                 QCOMPARE(opens.take(), 0);
             }
         }
-        // a kept packing: what one answer costs, then the same for three openings together, and again once the file changed
+        // a kept packing: asked once, by the menu's own handler at the first opening, not again when the program gives the
+        // files, nor at the next openings, and again once the file changed. inotify folds equal events that follow each
+        // other unread into one, so each step is counted by itself, never several steps by their sum.
         Picture::Options packing;
         packing.inputLayout = Picture::Layout::SideBySide;
         const QString path = files.first();
         QVERIFY(Picture::setFileChoice(path, packing));
         opens.take();
         QVERIFY(Picture::fileViewSize(path) != Picture::ViewSize::Unknown);
-        const int once = opens.take();
-        QVERIFY(once > 0);
+        QVERIFY(opens.take() > 0);
         FileChoiceMenu menu;
         QAction *full = entry(menu, FileChoice().fullViewsText());
         QAction *half = entry(menu, FileChoice().halfViewsText());
+        int byTheMenu = 0;
         connect(&menu, &QMenu::aboutToShow, this, [&] {
+            byTheMenu = opens.take();
             menu.setFiles({path});
         });
         menu.setFiles({path});
+        QCOMPARE(opens.take(), 0);
         for (int time = 0; time < 3; ++time) {
             Q_EMIT menu.aboutToShow();
             QVERIFY(full->isVisible() && full->isChecked() != half->isChecked());
+            QCOMPARE(byTheMenu > 0, time == 0);
+            QCOMPARE(opens.take(), 0); // by the files given again
             Q_EMIT menu.aboutToHide();
+            QCOMPARE(opens.take(), 0);
         }
-        QCOMPARE(opens.take(), once);
         const bool wasFull = full->isChecked();
         QVERIFY(writePicture(path, barkPair().scaled(wasFull ? QSize(960, 540) : QSize(3840, 540)), 1));
         opens.take();
         Q_EMIT menu.aboutToShow();
-        QCOMPARE(opens.take(), once);
+        QVERIFY(byTheMenu + opens.take() > 0);
         QCOMPARE(full->isChecked(), !wasFull);
         // the person's word for the size is what the menu shows next
         (wasFull ? full : half)->trigger();
