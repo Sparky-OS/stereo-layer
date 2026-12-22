@@ -95,14 +95,15 @@ public:
     bool isViewSizeOffered() const;
     bool halfViews() const;
 
-    // The person's acts; each keeps the choice of every file, says failed() for one that could not be kept and
-    // changed() for those that were.
+    // The person's acts; each keeps the choice of every file, says changed() for those that were kept and then failed(),
+    // once for the act, for those that could not be: one message with a line for each file (tell()).
     void choose(int index);
     void setSwapEyes(bool swap);
     // Keeps half (true) or full size views for every file whose views have a size to choose
     void setHalfViews(bool half);
     // Writes each file's correction into the file; a file that keeps a choice and was not written is named in failed()
-    // with the reason, one file as several, and keeps its choice
+    // with the reason, one file as several, and keeps its choice; one whose choice another program took away since the
+    // save was offered is named too
     void save();
     // Reads the store again (another program may have changed it)
     void refresh();
@@ -113,6 +114,8 @@ Q_SIGNALS:
     void failed(const QString &message);
 
 private:
+    // failed() for the whole act: the reasons, a line for each file, in one message
+    void tell(const QStringList &reasons);
     QList<Entry> m_entries;
     QStringList m_files;
     QList<Picture::Layout> m_oneView;
@@ -134,7 +137,8 @@ private:
     bool m_swapEnabled = false;
     bool m_swapChecked = false;
     mutable bool m_saveKnown = false;
-    mutable bool m_saveEnabled = false;
+    // the files that kept a choice when the save was offered (knowSave())
+    mutable QSet<QString> m_keepers;
     // What the answer to the size of the views rests on: the first file as it stands on the disk, and what is kept for it
     struct ViewSizeQuestion {
         QString file;

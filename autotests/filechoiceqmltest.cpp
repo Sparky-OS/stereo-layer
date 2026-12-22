@@ -18,6 +18,7 @@
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTest>
+#include <QTranslator>
 #include <memory>
 #include <sys/inotify.h>
 #include <unistd.h>
@@ -623,7 +624,7 @@ private Q_SLOTS:
             menu.swapEyesAction()->trigger();
             QVERIFY(Picture::fileChoice(pair).swapEyes && Picture::fileChoice(other).swapEyes);
             QVERIFY(!Picture::hasFileChoice(video));
-            QVERIFY2(told.size() == 1 && told.first().contains(QStringLiteral("told-film.mkv")) && told.first().contains(QStringLiteral("could not be decoded")),
+            QVERIFY2(told.size() == 1 && told.first().contains(QStringLiteral("told-film.mkv")) && told.first().contains(QStringLiteral("The picture could not be read: ")),
                 qPrintable(told.join(QLatin1Char('\n'))));
             // a video given a packing by the person is known to be a pair, and one alone is the program's word
             Picture::Options given;
@@ -648,7 +649,7 @@ private Q_SLOTS:
         QTest::addColumn<int>("orientation");
         QTest::addColumn<QString>("kept");
         QTest::addColumn<QString>("reason"); // empty: written
-        const QString turned = QStringLiteral("is stored turned"), format = QStringLiteral("this file has another format"),
+        const QString turned = QStringLiteral("is stored turned"), format = QStringLiteral("this file has another format. To have it in a file, save a copy"),
                       flat = QStringLiteral("is not shown in 3D");
         QTest::newRow("pair, packing") << "ans-1.jpg" << true << 1 << "sbs" << QString();
         QTest::newRow("pair, swap") << "ans-2.jpg" << true << 1 << "swap" << QString();
@@ -663,7 +664,7 @@ private Q_SLOTS:
         QTest::newRow("drawing, swap") << "ans-9.png" << false << 1 << "swap" << flat;
         QTest::newRow("drawing, not 3D") << "ans-10.png" << false << 1 << "mono" << flat;
         QTest::newRow("drawing turned, not 3D") << "ans-11.jpg" << false << 3 << "mono" << flat;
-        QTest::newRow("damaged, swap") << "ans-12.jpg" << true << 0 << "swap" << "could not be decoded";
+        QTest::newRow("damaged, swap") << "ans-12.jpg" << true << 0 << "swap" << "The file may be damaged.";
     }
 
     void theSaveAnswersWhenItIsChosen()
@@ -680,10 +681,11 @@ private Q_SLOTS:
         choice.view = kept == QLatin1String("mono") ? Picture::View::Mono : Picture::View::Stereo;
         for (const bool qml : {false, true}) {
             for (const bool video : {false, true}) {
-                // a picture given to the menu as a video is no case of a program; the format's word is the same for both
+                // a file that carries no mark, given as a video: the answer speaks of a video, not of another picture format
                 if (video && !name.endsWith(QLatin1String(".bmp"))) {
                     continue;
                 }
+                const QString why = video ? QStringLiteral("into pictures only, and this is a video") : reason;
                 const QString path = m_dir.filePath(QStringLiteral("%1%2-").arg(qml).arg(video) + name);
                 QVERIFY(writePicture(path, picture, std::max(orientation, 1)));
                 if (orientation == 0) {
@@ -731,7 +733,7 @@ private Q_SLOTS:
                     QVERIFY(!Picture::hasFileChoice(path));
                 } else {
                     QVERIFY2(told.size() == 1 && told.first().contains(name) && told.first().contains(QStringLiteral("its correction is kept"))
-                            && told.first().contains(reason), qPrintable(QStringLiteral("told: ") + told.join(QLatin1Char('\n'))));
+                            && told.first().contains(why), qPrintable(QStringLiteral("told: ") + told.join(QLatin1Char('\n'))));
                     QVERIFY(changed.isEmpty());
                     QVERIFY(bytesOf(path) == before);
                     QVERIFY(Picture::hasFileChoice(path));
@@ -766,8 +768,11 @@ private Q_SLOTS:
         Q_EMIT menu.aboutToShow();
         entry(menu, FileChoice().saveText())->trigger();
         QCOMPARE(changed, QStringList{good});
-        QVERIFY2(told.size() == 3 && told.at(0).contains(QStringLiteral("each-drawing.png")) && told.at(1).contains(QStringLiteral("each-turned.jpg"))
-                && told.at(2).contains(QStringLiteral("each-other.bmp")), qPrintable(told.join(QLatin1Char('\n'))));
+        // one message for the click, a line for each refused file: a program's message bar shows one message at a time
+        QCOMPARE(told.size(), 1);
+        const QStringList lines = told.first().split(QLatin1Char('\n'));
+        QVERIFY2(lines.size() == 3 && lines.at(0).startsWith(QStringLiteral("each-drawing.png ")) && lines.at(1).startsWith(QStringLiteral("each-turned.jpg "))
+                && lines.at(2).startsWith(QStringLiteral("each-other.bmp ")), qPrintable(told.first()));
         for (const QString &path : {turned, drawing, other}) {
             QVERIFY(Picture::setFileChoice(path, {}));
         }
@@ -775,6 +780,300 @@ private Q_SLOTS:
         menu.setFiles({none, drawing});
         QVERIFY(!entry(menu, FileChoice().saveText())->isEnabled());
         Q_EMIT menu.aboutToHide();
+    }
+
+    // Row 1316, continuation 8: every refusal the menu can give, each driven through the menu of Qt Widgets and of QML while it
+    // stands open: the file's name and its own reason, the file and what is kept for it untouched.
+    void everyRefusalThroughTheMenu_data()
+    {
+        QTest::addColumn<QString>("name");
+        QTest::addColumn<QString>("act");
+        QTest::addColumn<QString>("reason");
+        QTest::newRow("unreadable") << "ref-unreadable.jpg" << "unreadable" << "The original picture could not be read completely.";
+        QTest::newRow("read-only file") << "ref-read-only.jpg" << "read-only" << "The file is read-only. Allow writing";
+        QTest::newRow("read-only PNG") << "ref-read-only.png" << "read-only" << "The file is read-only. Allow writing";
+        QTest::newRow("read-only folder") << "ref-folder.jpg" << "read-only folder" << "The temporary picture could not be written";
+        QTest::newRow("link") << "ref-link.jpg" << "link" << "This is a link to the picture, not the picture itself.";
+        QTest::newRow("signed PNG") << "ref-signed.png" << "signed" << "This PNG carries a digital signature";
+        QTest::newRow("gone") << "ref-gone.jpg" << "gone" << "The original picture could not be read completely.";
+        QTest::newRow("cleared") << "ref-cleared.jpg" << "cleared" << "it has no 3D correction to save any more";
+    }
+
+    void everyRefusalThroughTheMenu()
+    {
+        QFETCH(QString, name);
+        QFETCH(QString, act);
+        QFETCH(QString, reason);
+        if (geteuid() == 0) {
+            QSKIP("the superuser can read and write every file");
+        }
+        Picture::Options swap;
+        swap.swapEyes = true;
+        for (const bool qml : {false, true}) {
+            QTemporaryDir folder(QDir::currentPath() + QStringLiteral("/refusals-XXXXXX"));
+            const QString path = folder.filePath(name), target = folder.filePath(QStringLiteral("target.jpg"));
+            const auto writable = qScopeGuard([&folder] {
+                QFile::setPermissions(folder.path(), QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
+            });
+            QVERIFY(writePicture(act == QLatin1String("link") ? target : path, barkPair(), 1));
+            if (act == QLatin1String("link")) {
+                QVERIFY(QFile::link(target, path));
+            }
+            if (act == QLatin1String("signed")) {
+                // a dSIG chunk before IEND, its CRC computed by zlib's rule (PNG third edition, 5.5)
+                QByteArray bytes = bytesOf(path), chunk = QByteArray("dSIG") + char(1);
+                quint32 crc = 0xffffffffu;
+                for (const char c : std::as_const(chunk)) {
+                    crc ^= quint8(c);
+                    for (int k = 0; k < 8; ++k) {
+                        crc = crc & 1 ? 0xedb88320u ^ (crc >> 1) : crc >> 1;
+                    }
+                }
+                crc ^= 0xffffffffu;
+                chunk.prepend(QByteArray::fromHex("00000001"));
+                for (int shift = 24; shift >= 0; shift -= 8) {
+                    chunk.append(char(crc >> shift));
+                }
+                bytes.insert(bytes.size() - 12, chunk);
+                QFile file(path);
+                QVERIFY(file.open(QIODevice::WriteOnly) && file.write(bytes) == bytes.size());
+            }
+            QVERIFY(Picture::setFileChoice(path, swap));
+            const QByteArray before = bytesOf(path);
+            // what happens while the menu stands open
+            const auto meanwhile = [&]() {
+                if (act == QLatin1String("unreadable")) {
+                    return QFile::setPermissions(path, QFile::Permissions());
+                } else if (act == QLatin1String("read-only")) {
+                    return QFile::setPermissions(path, QFile::ReadOwner | QFile::ReadGroup);
+                } else if (act == QLatin1String("read-only folder")) {
+                    return QFile::setPermissions(folder.path(), QFile::ReadOwner | QFile::ExeOwner);
+                } else if (act == QLatin1String("gone")) {
+                    return QFile::remove(path);
+                } else if (act == QLatin1String("cleared")) {
+                    return Picture::setFileChoice(path, {});
+                }
+                return true;
+            };
+            QStringList told, changed;
+            const auto tell = [&told](const QString &message) {
+                told << message;
+            };
+            const auto change = [&changed](const QStringList &paths) {
+                changed << paths;
+            };
+            if (qml) {
+                FileChoice list;
+                connect(&list, &FileChoice::failed, this, tell);
+                connect(&list, &FileChoice::changed, this, change);
+                list.setSources({QUrl::fromLocalFile(path)});
+                QVERIFY(list.saveEnabled());
+                QVERIFY(meanwhile());
+                list.save();
+            } else {
+                FileChoiceMenu menu;
+                connect(&menu, &FileChoiceMenu::failed, this, tell);
+                connect(&menu, &FileChoiceMenu::changed, this, change);
+                menu.setFiles({path});
+                Q_EMIT menu.aboutToShow();
+                QAction *save = entry(menu, FileChoice().saveText());
+                QVERIFY(save->isEnabled());
+                QVERIFY(meanwhile());
+                save->trigger();
+            }
+            QVERIFY2(told.size() == 1 && told.first().startsWith(name + QLatin1Char(' ')) && told.first().contains(reason),
+                qPrintable(QStringLiteral("told: ") + told.join(QLatin1Char('\n'))));
+            QVERIFY2(!told.first().contains(folder.path()), "the sentence holds the file's path");
+            QVERIFY(changed.isEmpty());
+            QCOMPARE(Picture::hasFileChoice(path), act != QLatin1String("cleared"));
+            if (act == QLatin1String("unreadable")) {
+                QVERIFY(QFile::setPermissions(path, QFile::ReadOwner | QFile::WriteOwner));
+            }
+            if (act != QLatin1String("gone")) {
+                QVERIFY2(bytesOf(path) == before, "the file was changed");
+            }
+            QVERIFY(Picture::setFileChoice(path, {}));
+        }
+    }
+
+    // What the refusal of a picture stored turned tells the person to do gives a file that is saved
+    void theUprightCopyIsSaved()
+    {
+        const QString path = m_dir.filePath(QStringLiteral("upright-later.jpg"));
+        Picture::Options packing;
+        packing.inputLayout = Picture::Layout::SideBySide;
+        QVERIFY(writePicture(path, barkPair(), 3) && Picture::setFileChoice(path, packing));
+        const Picture shown = Picture::load(path, {}, OutputMode::Stereo);
+        QVERIFY(!Picture::saveFileChoice(path).success);
+        QImageReader reader(path);
+        reader.setAutoTransform(true); // as a picture editor opens it
+        QVERIFY(reader.read().save(path, "JPEG", 92));
+        const Picture::SaveResult saved = Picture::saveFileChoice(path);
+        QVERIFY2(saved.success, qPrintable(saved.error));
+        const Picture after = Picture::load(path, {}, OutputMode::Stereo);
+        QVERIFY(after.isStereo() && after.source == Picture::Source::FileMark && after.left.size() == shown.left.size());
+        const QImage a = after.left.scaled(16, 16, Qt::IgnoreAspectRatio, Qt::SmoothTransformation).convertToFormat(QImage::Format_Grayscale8),
+                     b = shown.left.scaled(16, 16, Qt::IgnoreAspectRatio, Qt::SmoothTransformation).convertToFormat(QImage::Format_Grayscale8);
+        for (int y = 0; y < 16; ++y) {
+            for (int x = 0; x < 16; ++x) {
+                QVERIFY(qAbs(qGray(a.pixel(x, y)) - qGray(b.pixel(x, y))) < 12);
+            }
+        }
+    }
+
+    // One act, one message (row 1316, continuation 8), whatever the act: a program's message bar holds one message, so a
+    // message for each file showed the last file's alone. More than six are shortened, and the rest is counted.
+    void oneMessageForEachAct_data()
+    {
+        QTest::addColumn<QString>("act");
+        QTest::addColumn<int>("files");
+        QTest::addColumn<int>("lines");
+        for (const char *act : {"save", "swap", "choose"}) {
+            QTest::addRow("%s, three", act) << act << 3 << 3;
+            QTest::addRow("%s, six", act) << act << 6 << 6;
+            QTest::addRow("%s, nine", act) << act << 9 << 6;
+        }
+    }
+
+    void oneMessageForEachAct()
+    {
+        QFETCH(QString, act);
+        QFETCH(int, files);
+        QFETCH(int, lines);
+        Picture::Options swap;
+        swap.swapEyes = true;
+        QStringList paths;
+        for (int n = 0; n < files; ++n) {
+            // a format no mark goes into for the save, a file the layer cannot judge for the swap
+            const QString path = m_dir.filePath(QStringLiteral("act-%1.bmp").arg(n));
+            QFile file(path);
+            QVERIFY(file.open(QIODevice::WriteOnly) && file.write("BM no picture") > 0);
+            paths.append(path);
+        }
+        const QString good = m_dir.filePath(QStringLiteral("act-good.jpg"));
+        QVERIFY(writePicture(good, barkPair(), 1));
+        paths.insert(1, good);
+        if (act == QLatin1String("save")) {
+            for (const QString &path : std::as_const(paths)) {
+                QVERIFY(Picture::setFileChoice(path, swap));
+            }
+        }
+        FileChoiceMenu menu;
+        QStringList told, order;
+        connect(&menu, &FileChoiceMenu::failed, this, [&](const QString &message) {
+            told << message;
+            order << QStringLiteral("failed");
+        });
+        connect(&menu, &FileChoiceMenu::changed, this, [&](const QStringList &) {
+            order << QStringLiteral("changed");
+        });
+        menu.setFiles(paths);
+        Q_EMIT menu.aboutToShow();
+        const QByteArray state = qgetenv("XDG_STATE_HOME");
+        const auto back = qScopeGuard([&state] {
+            qputenv("XDG_STATE_HOME", state);
+        });
+        if (act == QLatin1String("save")) {
+            entry(menu, FileChoice().saveText())->trigger();
+        } else if (act == QLatin1String("swap")) {
+            menu.swapEyesAction()->trigger();
+        } else {
+            // a store that cannot be written: a file stands where its folder would be
+            const QString file = m_dir.filePath(QStringLiteral("no-folder"));
+            QFile blocked(file);
+            QVERIFY(blocked.open(QIODevice::WriteOnly));
+            qputenv("XDG_STATE_HOME", QFile::encodeName(file));
+            entry(menu, QStringLiteral("Not 3D"))->trigger();
+        }
+        QCOMPARE(told.size(), 1);
+        const int refused = act == QLatin1String("choose") ? files + 1 : files;
+        const QStringList told1 = told.first().split(QLatin1Char('\n'));
+        const int shown = refused > 6 ? 6 : refused;
+        QVERIFY2(told1.size() == shown && (act == QLatin1String("choose") || shown == lines), qPrintable(told.first()));
+        QVERIFY2(told1.first().startsWith(act == QLatin1String("swap") ? QStringLiteral("The eyes of act-0.bmp ") : QStringLiteral("act-0.bmp")), qPrintable(told.first()));
+        if (refused > 6) {
+            QVERIFY2(told1.last().startsWith(QString::number(refused - 5) + QStringLiteral(" more files were not changed either.")), qPrintable(told.first()));
+        }
+        // the files that were changed are shown again before the message, which may be a dialog that waits
+        QCOMPARE(order, act == QLatin1String("choose") ? QStringList{QStringLiteral("failed")} : QStringList({QStringLiteral("changed"), QStringLiteral("failed")}));
+        qputenv("XDG_STATE_HOME", state);
+        for (const QString &path : std::as_const(paths)) {
+            QVERIFY(Picture::setFileChoice(path, {}));
+        }
+    }
+
+    // The reasons a person reads are the layer's translated sentences, also those of a picture that cannot be read
+    void theReasonsAreTranslated()
+    {
+        struct Marked : QTranslator {
+            QString translate(const char *context, const char *source, const char *, int) const override
+            {
+                return QByteArrayView(context).startsWith("Stereo::") ? QLatin1Char('[') + QString::fromUtf8(source) + QLatin1Char(']') : QString();
+            }
+            bool isEmpty() const override { return false; }
+        } translator;
+        const QString damaged = m_dir.filePath(QStringLiteral("translated.jpg"));
+        QVERIFY(writePicture(damaged, barkPair(), 1));
+        QVERIFY(QFile::resize(damaged, 300));
+        Picture::Options swap;
+        swap.swapEyes = true;
+        QVERIFY(Picture::setFileChoice(damaged, swap));
+        const QString saveText = FileChoice().saveText();
+        FileChoiceMenu menu;
+        QStringList told;
+        connect(&menu, &FileChoiceMenu::failed, this, [&told](const QString &message) {
+            told << message;
+        });
+        menu.setFiles({damaged});
+        Q_EMIT menu.aboutToShow();
+        QCoreApplication::installTranslator(&translator);
+        const auto back = qScopeGuard([&translator] {
+            QCoreApplication::removeTranslator(&translator);
+        });
+        entry(menu, saveText)->trigger();
+        QVERIFY2(told.size() == 1 && told.first().startsWith(QStringLiteral("[translated.jpg was not changed")) && told.first().contains(QStringLiteral(": [The picture could not be read: "))
+                && told.first().endsWith(QStringLiteral("]]")), qPrintable(told.join(QLatin1Char('\n'))));
+        QString problem;
+        Picture::load(damaged + QStringLiteral(".absent"), {}, OutputMode::Stereo, &problem);
+        QVERIFY2(problem.startsWith(QStringLiteral("[The picture could not be opened: ")), qPrintable(problem));
+        QVERIFY(Picture::setFileChoice(damaged, {}));
+    }
+
+    // The answer kept for the size of the views is one file's: another of the same size in bytes, or the same path with
+    // other content of that size, is asked anew
+    void anotherFileOfTheSameSize()
+    {
+        const QString full = m_dir.filePath(QStringLiteral("same-full.png")), half = m_dir.filePath(QStringLiteral("same-half.png"));
+        QVERIFY(writePicture(full, barkPair().scaled(3840, 540), 1) && writePicture(half, barkPair().scaled(960, 540), 1));
+        QByteArray a = bytesOf(full), b = bytesOf(half);
+        const qsizetype size = qMax(a.size(), b.size());
+        a.append(QByteArray(size - a.size(), '\0')); // bytes after IEND, which a decoder leaves alone
+        b.append(QByteArray(size - b.size(), '\0'));
+        const auto put = [](const QString &path, const QByteArray &bytes) {
+            QFile file(path);
+            return file.open(QIODevice::WriteOnly) && file.write(bytes) == bytes.size();
+        };
+        QVERIFY(put(full, a) && put(half, b));
+        Picture::Options packing;
+        packing.inputLayout = Picture::Layout::SideBySide;
+        QVERIFY(Picture::setFileChoice(full, packing) && Picture::setFileChoice(half, packing));
+        QCOMPARE(Picture::fileViewSize(full), Picture::ViewSize::Full);
+        QCOMPARE(Picture::fileViewSize(half), Picture::ViewSize::Half);
+        FileChoiceMenu menu;
+        QAction *halfViews = entry(menu, FileChoice().halfViewsText());
+        const auto shown = [&](const QString &path) {
+            menu.setFiles({path});
+            Q_EMIT menu.aboutToShow();
+            const bool is = halfViews->isVisible() && halfViews->isChecked();
+            Q_EMIT menu.aboutToHide();
+            return is;
+        };
+        QVERIFY(!shown(full));
+        QVERIFY(shown(half));
+        QVERIFY(!shown(full));
+        QVERIFY(put(full, b));
+        QVERIFY(shown(full));
+        QVERIFY(Picture::setFileChoice(full, {}) && Picture::setFileChoice(half, {}));
     }
 
     // Row 1316: opening the menu opens no file for a kept swap, "Not 3D" or one eye, one file or several, the first time or

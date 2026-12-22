@@ -407,7 +407,7 @@ private Q_SLOTS:
     }
 
     // API 1.26.3 begins
-    // loadPair()'s overload hands the same sentence to a program, and nothing where the file was judged, a pair or flat
+    // loadPair()'s overload hands the person's sentence to a program, and nothing where the file was judged, a pair or flat
     void thumbnailHandsOnWhy()
     {
         const QString broken = dir.filePath(QStringLiteral("broken-too.png"));
@@ -417,7 +417,7 @@ private Q_SLOTS:
         }
         QString problem;
         QVERIFY(!Picture::loadPair(broken, QSize(256, 256), {}, &problem).isStereo());
-        QVERIFY2(problem.startsWith(broken + QStringLiteral(" could not be decoded: ")), qPrintable(problem));
+        QVERIFY2(problem.startsWith(QStringLiteral("The picture could not be read: ")) && !problem.contains(QStringLiteral("broken-too")), qPrintable(problem));
         QVERIFY(!Picture::loadPair(write(QStringLiteral("judged.png"), twoPictures()), QSize(256, 256), {}, &problem).isStereo());
         QVERIFY2(problem.isEmpty(), qPrintable(problem));
     }
@@ -450,7 +450,7 @@ private Q_SLOTS:
     }
     // API 1.26.3 ends
 
-    // load()'s overload that says why there is no picture (row 1316): the same sentence as the warning, empty with a picture
+    // load()'s overload that says why there is no picture (row 1316): a sentence for the person beside the warning, empty with a picture
     void notDecodedWholeSaid()
     {
         const QImage big = twoPictures().scaled(2400, 750, Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
@@ -461,15 +461,16 @@ private Q_SLOTS:
         const Picture viewer = Picture::load(path, {}, OutputMode::Stereo, &problem);
         QImageReader::setAllocationLimit(limit);
         QVERIFY(viewer.original.isNull());
-        QVERIFY2(problem.startsWith(path + QStringLiteral(" could not be decoded: ")) && problem.contains(QStringLiteral("2400x750 pixels"))
-                     && problem.contains(QStringLiteral("is 1 MB")),
+        // the person's sentence: the size, what to do, and neither the file's path nor Qt's words (those are the log's)
+        QVERIFY2(problem.contains(QStringLiteral("2400 by 750 pixels")) && problem.contains(QStringLiteral("Save a smaller copy"))
+                     && !problem.contains(QLatin1Char('/')) && !problem.contains(QStringLiteral("limit")),
             qPrintable(problem));
         QVERIFY(!Picture::load(path, {}, {}, Picture::DepthPicture::Shown, OutputMode::Stereo, &problem).original.isNull());
         QVERIFY(problem.isEmpty());
         // a file that cannot be opened is said too
         const QString absent = path + QStringLiteral(".absent");
         QVERIFY(Picture::load(absent, {}, OutputMode::Stereo, &problem).original.isNull());
-        QVERIFY2(problem.startsWith(absent + QStringLiteral(" could not be opened: ")), qPrintable(problem));
+        QVERIFY2(problem.startsWith(QStringLiteral("The picture could not be opened: ")) && !problem.contains(QLatin1Char('/')), qPrintable(problem));
     }
 
     // A JPEG XL or a HEIF turned by its orientation, unmarked, is judged as it is shown (row 1318): its shape and its halves after the

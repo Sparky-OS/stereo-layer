@@ -11,7 +11,9 @@
 #include <QImageReader>
 #include <QTemporaryFile>
 #include <QtEndian>
+#include <cerrno>
 #include <cstdio>
+#include <fcntl.h>
 #include <sys/stat.h>
 #include <sys/xattr.h>
 #include <unistd.h>
@@ -120,7 +122,7 @@ bool storedTurned(const QString &path) { return Picture::appliedOrientation(path
 QString storedTurnedReason()
 {
     return message(QT_TRANSLATE_NOOP("Stereo::PictureSave",
-        "The picture is stored turned, and a 3D mark written into it is read for the picture as stored: the eyes shown now would change."));
+        "The picture is stored turned or mirrored in the file, and a 3D mark saved into it would change how it is shown. Save the picture upright with a picture editor first, then save the correction."));
 }
 bool equalPixels(const QImage &a, const QImage &b)
 {
@@ -409,7 +411,11 @@ Picture::SaveResult Picture::saveCorrection(const QString &path, const Options &
         return { false, message(QT_TRANSLATE_NOOP("Stereo::PictureSave", "The original picture could not be read completely.")) };
     struct stat source {};
     if (fstat(original.handle(), &source) || !S_ISREG(source.st_mode) || QFileInfo(path).isSymLink())
-        return { false, message(QT_TRANSLATE_NOOP("Stereo::PictureSave", "Metadata-only save requires a regular file, not a symbolic link.")) };
+        return { false, message(QT_TRANSLATE_NOOP("Stereo::PictureSave", "This is a link to the picture, not the picture itself. Save the correction from the picture the link leads to.")) };
+    // The save replaces the file by a new one of its name, which its folder allows also for a file the person made read-only:
+    // that file is refused as writing into it would be (row 1316). A read-only disk or folder answers when the new file is made.
+    if (faccessat(AT_FDCWD, QFile::encodeName(path).constData(), W_OK, AT_EACCESS) && (errno == EACCES || errno == EPERM))
+        return { false, message(QT_TRANSLATE_NOOP("Stereo::PictureSave", "The file is read-only. Allow writing to it in its properties, then save again.")) };
     const QByteArray bytes = original.readAll();
     if (original.error() != QFileDevice::NoError)
         return { false, message(QT_TRANSLATE_NOOP("Stereo::PictureSave", "The original picture could not be read completely.")) };

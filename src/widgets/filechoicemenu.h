@@ -78,7 +78,9 @@ public:
 Q_SIGNALS:
     // The choice of these files changed (or was saved into them): show them again.
     void changed(const QStringList &paths);
-    // A choice could not be kept, or a save was refused: message says which file, why and what was kept.
+    // Choices could not be kept, or saves were refused: once for each act of the person, after changed(). message says which
+    // file, why and what was kept, a line ('\n') for each file, so a program shows it in a place that keeps line breaks and
+    // that one message fills at a time. More than six files are shortened to five and the number of the rest (row 1316).
     void failed(const QString &message);
 
 private:

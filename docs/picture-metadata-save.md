@@ -85,7 +85,8 @@ reason, the file and the choice untouched: sTER holds only the eye order (sectio
 into a JPEG that had none sets no half size flag, so the saved file would show each view squeezed. Full size views save
 as before.
 This is not a JPS restriction or a need for DQT; APP3 insertion itself has no DQT dependency.
-Symbolic links are refused. A hard-link path is atomically replaced; other hard links retain the original inode.
+Symbolic links are refused. A file the caller has no permission to write (`faccessat()` with `AT_EACCESS`) is refused with that
+reason, although replacing it by rename needs only its folder: read-only is the person's mark on the file. A hard-link path is atomically replaced; other hard links retain the original inode.
 The operation keeps the file contents and metadata in memory; it targets photographs, not arbitrarily large data streams.
 
 A PNG goes through the same transaction: only its sTER chunk changes, the candidate is read back and shown through the
@@ -95,4 +96,4 @@ ordinary loader, and its eyes must be the chosen eyes before the rename.
 progressive scans, refusal without file changes, and consumption of the legacy swap attribute; for PNG, both modes, a
 padded marked pair, every chunk but sTER kept in its order with the bytes after IEND, each refusal with its reason and
 the file and stored choice untouched, and the width refusal in the ten languages (its own chunk writer and parser are
-the oracle).
+the oracle). `filechoiceqmltest` drives every refusal through the menu.

@@ -6,7 +6,6 @@
 #include <QCoreApplication>
 #include <QFile>
 #include <QFileInfo>
-#include <algorithm>
 #include <sys/stat.h>
 
 using namespace Stereo;
@@ -204,12 +203,34 @@ bool FileChoiceList::corrects(const QString &file, QString *problem) const
 void FileChoiceList::knowSave() const
 {
     if (!m_saveKnown) {
-        // the store's word alone: no file is opened for the menu, and save() answers for each file when the person asks
-        m_saveEnabled = std::any_of(m_files.cbegin(), m_files.cend(), [](const QString &file) {
-            return Picture::hasFileChoice(file);
-        });
+        // the store's word alone: no file is opened for the menu, and save() answers for each file when the person asks.
+        // Which files kept a choice stays known, so that one cleared by another program before the save is told of.
+        m_keepers.clear();
+        for (const QString &file : m_files) {
+            if (Picture::hasFileChoice(file)) {
+                m_keepers.insert(file);
+            }
+        }
         m_saveKnown = true;
     }
+}
+
+void FileChoiceList::tell(const QStringList &reasons)
+{
+    if (reasons.isEmpty()) {
+        return;
+    }
+    // One act, one message, a line for each file: a program shows one message at a time (a message bar replaces its text),
+    // so a message per file would leave the last one alone to be read (row 1316). A list longer than a window has room for
+    // is shortened, and says how many it leaves out; one line is never left out for the line that would say so.
+    constexpr qsizetype shown = 5;
+    QStringList lines = reasons;
+    if (lines.size() > shown + 1) {
+        lines = reasons.first(shown);
+        lines.append(QCoreApplication::translate("Stereo::FileChoiceMenu",
+            "%n more files were not changed either. Select fewer files to read the reason for each.", nullptr, int(reasons.size() - shown)));
+    }
+    Q_EMIT failed(lines.join(QLatin1Char('\n')));
 }
 
 FileChoiceList::ViewSizeQuestion FileChoiceList::viewSizeQuestion() const
@@ -319,7 +340,7 @@ bool FileChoiceList::isSwapEnabled() const { return m_swapEnabled; }
 bool FileChoiceList::isSaveEnabled() const
 {
     knowSave();
-    return m_saveEnabled;
+    return !m_keepers.isEmpty();
 }
 
 bool FileChoiceList::isViewSizeOffered() const
@@ -340,7 +361,7 @@ void FileChoiceList::choose(int index)
         return;
     }
     const Entry entry = m_entries.at(index);
-    QStringList done;
+    QStringList done, reasons;
     for (const QString &file : std::as_const(m_files)) {
         Picture::Options choice = Picture::fileChoice(file);
         choice.inputLayout = entry.layout;
@@ -351,18 +372,19 @@ void FileChoiceList::choose(int index)
         if (Picture::setFileChoice(file, choice, &error)) {
             done.append(file);
         } else {
-            Q_EMIT failed(QFileInfo(file).fileName() + QLatin1String(": ") + error);
+            reasons.append(QFileInfo(file).fileName() + QLatin1String(": ") + error);
         }
     }
     refresh();
     if (!done.isEmpty()) {
         Q_EMIT changed(done);
     }
+    tell(reasons);
 }
 
 void FileChoiceList::setSwapEyes(bool swap)
 {
-    QStringList done;
+    QStringList done, reasons;
     for (const QString &file : std::as_const(m_files)) {
         Picture::Options choice = Picture::fileChoice(file);
         if (choice.swapEyes == swap) {
@@ -374,7 +396,7 @@ void FileChoiceList::setSwapEyes(bool swap)
         if (swap && (choice.view == View::Mono || !shownAsPairForWriting(file, choice, &problem))) {
             // never dropped without a word: a file the layer cannot judge (a video, a damaged picture) says so
             if (!problem.isEmpty()) {
-                Q_EMIT failed(QCoreApplication::translate("Stereo::FileChoiceMenu",
+                reasons.append(QCoreApplication::translate("Stereo::FileChoiceMenu",
                     "The eyes of %1 were not swapped: among several files, this program cannot tell whether it is shown in 3D. Swap them with only this file selected. (%2)")
                         .arg(QFileInfo(file).fileName(), problem));
             }
@@ -385,19 +407,20 @@ void FileChoiceList::setSwapEyes(bool swap)
         if (Picture::setFileChoice(file, choice, &error)) {
             done.append(file);
         } else {
-            Q_EMIT failed(QFileInfo(file).fileName() + QLatin1String(": ") + error);
+            reasons.append(QFileInfo(file).fileName() + QLatin1String(": ") + error);
         }
     }
     refresh();
     if (!done.isEmpty()) {
         Q_EMIT changed(done);
     }
+    tell(reasons);
 }
 
 void FileChoiceList::setHalfViews(bool half)
 {
     const Picture::ViewSize size = half ? Picture::ViewSize::Half : Picture::ViewSize::Full;
-    QStringList done;
+    QStringList done, reasons;
     for (const QString &file : std::as_const(m_files)) {
         const Picture::ViewSize now = m_video ? Picture::ViewSize::Unknown : Picture::fileViewSize(file);
         // a file whose views have no size to choose keeps nothing; the size it already shows is kept as the person's word
@@ -410,39 +433,51 @@ void FileChoiceList::setHalfViews(bool half)
                 done.append(file);
             }
         } else {
-            Q_EMIT failed(QFileInfo(file).fileName() + QLatin1String(": ") + error);
+            reasons.append(QFileInfo(file).fileName() + QLatin1String(": ") + error);
         }
     }
     refresh();
     if (!done.isEmpty()) {
         Q_EMIT changed(done);
     }
+    tell(reasons);
 }
 
 void FileChoiceList::save()
 {
-    QStringList done;
+    QStringList done, reasons;
+    knowSave();
+    const QSet<QString> keepers = m_keepers; // as the menu showed them
     for (const QString &file : std::as_const(m_files)) {
         // every file that keeps a choice gets its answer, one file as several: written, or the reason it was not (row 1316)
         if (!Picture::hasFileChoice(file)) {
+            // one that kept a choice when the save was offered is told of too: no click without an answer
+            if (keepers.contains(file)) {
+                reasons.append(QCoreApplication::translate("Stereo::FileChoiceMenu",
+                    "%1 was not changed: it has no 3D correction to save any more. Another program removed or saved it.").arg(QFileInfo(file).fileName()));
+            }
             continue;
         }
         // the save itself says at once that a file of another format carries no mark; only a file that could carry one is
         // decoded to know whether its correction is for a pair
         QString problem;
         Picture::SaveResult result;
-        if (!carriesMark(file) || corrects(file, &problem)) {
+        if (m_video && !carriesMark(file)) {
+            result = {false,
+                QCoreApplication::translate("Stereo::FileChoiceMenu",
+                    "A correction can be saved into pictures only, and this is a video. The correction kept for it still applies.")};
+        } else if (!carriesMark(file) || corrects(file, &problem)) {
             result = Picture::saveFileChoice(file);
         } else {
             result = {false,
                 !problem.isEmpty() ? problem
                                    : QCoreApplication::translate("Stereo::FileChoiceMenu",
-                                         "The picture is not shown in 3D, so there is no 3D correction to write into it.")};
+                                         "The picture is not shown in 3D, so there is no 3D correction to write into it. If it holds two views, choose in \"3D Input Format\" how they are arranged, then save again.")};
         }
         if (result.success) {
             done.append(file);
         } else {
-            Q_EMIT failed(
+            reasons.append(
                 QCoreApplication::translate("Stereo::FileChoiceMenu", "%1 was not changed and its correction is kept: %2").arg(QFileInfo(file).fileName(), result.error));
         }
     }
@@ -450,4 +485,5 @@ void FileChoiceList::save()
     if (!done.isEmpty()) {
         Q_EMIT changed(done);
     }
+    tell(reasons);
 }

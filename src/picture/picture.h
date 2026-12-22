@@ -80,9 +80,10 @@ public:
     // "depthSeparate", read by its Stereo3DDepth text.
     static Picture load(const QString &path, const Options &options, const DepthOptions &depthOptions, DepthPicture depthPicture, OutputMode output);
     // The same two, saying why there is no picture: where the file cannot be opened or decoded (Qt's allocation limit, a damaged file)
-    // the result is empty, as from the two above, and problem says why in a sentence (the file, the reader's reason, the
-    // picture's own size and the program's allocation limit), the line the layer also writes as a warning in the
-    // org.sparky.stereo.picture category; empty when there is a picture. No reduced picture is handed over in its place
+    // the result is empty, as from the two above, and problem says why in a sentence for the person, in their language
+    // (the reader's reason, or the picture's own size where it is larger than the program's allocation limit; it names no file, the
+    // program that shows it does); the layer also writes a warning in the org.sparky.stereo.picture category, with the
+    // path, the size and the limit. problem is empty when there is a picture. No reduced picture is handed over in its place
     // (row 1316). An unmarked picture is judged and handed over as it is shown, after the file's own orientation (row 1318).
     static Picture load(const QString &path, const Options &options, OutputMode output, QString *problem);
     static Picture load(const QString &path, const Options &options, const DepthOptions &depthOptions, DepthPicture depthPicture, OutputMode output,

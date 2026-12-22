@@ -652,7 +652,7 @@ Picture::SaveResult Picture::saveFileChoice(const QString &path)
     const QByteArray head = file.open(QIODevice::ReadOnly) ? file.read(8) : QByteArray();
     if (file.isOpen() && !head.startsWith(QByteArray("\xff\xd8", 2)) && head != QByteArray::fromHex("89504e470d0a1a0a")) {
         return {false,
-            QCoreApplication::translate("Stereo::Picture", "A correction can be saved into JPEG, JPS, MPO and PNG pictures only; this file has another format.")};
+            QCoreApplication::translate("Stereo::Picture", "A correction can be saved into JPEG, JPS, MPO and PNG pictures only, and this file has another format. To have it in a file, save a copy of the picture as JPEG or PNG, choose the correction for the copy and save it there.")};
     }
     file.close();
     // the shared save takes the stored choice itself and clears it when the file carries it
@@ -702,27 +702,47 @@ void Picture::dropThumbnails(const QString &path)
 
 namespace
 {
-// Why a file gave no picture, in the category a person's log shows by default and to a caller that asks (row 1316).
-void sayProblem(const QString &why, QString *problem)
+// Why a file gave no picture: log for the category a person's log shows by default, with the whole path, and person, in
+// their language, to a caller that asks; a menu shows it after the file's name, so it holds neither name nor path (row 1316).
+struct Problem {
+    QString log;
+    QString person;
+};
+
+void sayProblem(const Problem &why, QString *problem)
 {
-    qCWarning(qLcPicture).noquote() << why;
+    qCWarning(qLcPicture).noquote() << why.log;
     if (problem) {
-        *problem = why;
+        *problem = why.person;
     }
 }
 
-QString notOpened(const QFile &file) { return QStringLiteral("%1 could not be opened: %2").arg(file.fileName(), file.errorString()); }
+Problem notOpened(const QFile &file)
+{
+    return {QStringLiteral("%1 could not be opened: %2").arg(file.fileName(), file.errorString()),
+        QCoreApplication::translate("Stereo::Picture", "The picture could not be opened: %1").arg(file.errorString())};
+}
 
-QString notDecoded(const QString &path, const QImageReader &reader)
+Problem notDecoded(const QString &path, const QImageReader &reader)
 {
     QString why = QStringLiteral("%1 could not be decoded: %2").arg(path, reader.errorString());
+    QString person = QCoreApplication::translate("Stereo::Picture", "The picture could not be read: %1 The file may be damaged.")
+                         .arg(reader.errorString().endsWith(QLatin1Char('.')) ? reader.errorString() : reader.errorString() + QLatin1Char('.'));
     if (const QSize size = reader.size(); size.isValid()) {
+        // what a decode takes at the least, four bytes a pixel, against what this program's readers may take (0: no limit)
+        const qint64 limit = QImageReader::allocationLimit();
+        if (limit > 0 && qint64(size.width()) * size.height() * 4 > limit * 1024 * 1024) {
+            person = QCoreApplication::translate("Stereo::Picture",
+                "The picture, %1 by %2 pixels, is larger than this program can read. Save a smaller copy with a picture editor and use the copy.")
+                         .arg(size.width())
+                         .arg(size.height());
+        }
         why += QStringLiteral(" (the picture is %1x%2 pixels; the allocation limit of Qt's image readers in this program is %3 MB)")
                    .arg(size.width())
                    .arg(size.height())
                    .arg(QImageReader::allocationLimit());
     }
-    return why;
+    return {why, person};
 }
 
 // load() with the choices already combined (withFileChoice(), or the save's own rule)

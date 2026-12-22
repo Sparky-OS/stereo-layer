@@ -155,7 +155,8 @@ Q_SIGNALS:
     void stateChanged();
     // The choice of these files changed (or was saved into them): show them again
     void changed(const QStringList &paths);
-    // A choice could not be kept, or a save was refused: message says which file, why and what was kept
+    // Choices could not be kept, or saves were refused: once for each act of the person, after changed(); message says which
+    // file, why and what was kept, a line for each file, as Stereo::FileChoiceMenu::failed()
     void failed(const QString &message);
 
 private:

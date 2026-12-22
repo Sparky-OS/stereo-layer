@@ -1,7 +1,7 @@
-stereo-layer (1.26.4-1) unstable; urgency=medium
+stereo-layer (1.26.5-1) unstable; urgency=medium
 
   * Since 1.26.0, which is staged and not published (1.25.0 is); 1.26.1 to
-    1.26.3 were built and never released.
+    1.26.4 were built and never released.
   * A picture with transparency is compared as it shows over black and over
     white, and is flat when its halves are two pictures over either: over
     black alone a black drawing on a transparent background had no edge
@@ -15,8 +15,9 @@ stereo-layer (1.26.4-1) unstable; urgency=medium
     (row 1318). A marked file is read as before.
   * New: Picture::appliedOrientation(), the orientation load() applied to
     the picture it handed over, for a program that turns pictures itself.
-    Breaks kphotoalbum older than 6.2.0-1+stereo3d5, which turned such a
-    picture a second time.
+    Breaks kphotoalbum older than 6.2.0-1+stereo3d6: +stereo3d4 turned such
+    a picture a second time, +stereo3d5 laid one its format turns on its
+    side.
   * "Save the correction into the file" writes a mark only when the file
     then shows the same two eyes as before the save, compared before the
     file is replaced. A mark is read for the picture as stored, so an
@@ -32,6 +33,21 @@ stereo-layer (1.26.4-1) unstable; urgency=medium
     a kept packing is asked of a file once for as long as the file and its
     choice stay the same, also when a program gives the menu its files again
     while it opens, as Dolphin does. In Qt Widgets and in QML (row 1316).
+  * The per-file menu gives one message for each act of the person, with a
+    line for each file that was not changed, in place of one failed() per
+    file: a program's message bar holds one message, so of several refused
+    files only the last was read. More than six are shortened to five and
+    the number of the rest. A file whose choice another program cleared
+    while the menu stood open is named too (row 1316).
+  * A file the person made read-only is refused by the save with that
+    reason, untouched, its choice kept, also where its folder would let it
+    be replaced: the save renames a new file over it (row 1316).
+  * The reasons a person reads name no path and are translatable, those of
+    a picture that cannot be opened or read included; a picture over the
+    program's allocation limit is told by its size, and Qt's words about
+    the limit stay in the log. The refusals of a picture stored turned, of
+    another format, of a picture not shown in 3D and of a link say what to
+    do; a video has its own sentence (row 1316).
   * A swap kept alone does not say what a file is: its packing is decided as
     without a choice (halves, colours), and then its eyes are swapped. Real
     pairs taken for red-cyan by their colours stay pairs with a swap kept,
@@ -43,9 +59,9 @@ stereo-layer (1.26.4-1) unstable; urgency=medium
     the log names that size and the second decode. load() still gives no
     picture for it, and now says why: a warning in the category
     org.sparky.stereo.picture names the file, its size and the limit, and
-    the new load() and loadPair() overloads with a problem argument give the
-    same sentence to a program. A file that cannot be opened is said the
-    same way, by both.
+    the new load() and loadPair() overloads with a problem argument give a
+    sentence for the person to a program. A file that cannot be opened is
+    said the same way, by both.
   * A mark is read from all of a JPEG's marker segments before its first
     scan and all of a PNG's chunks before its picture data, wherever it
     stands, not from the first MiB only: a JPS descriptor after large
@@ -80,7 +96,7 @@ stereo-layer (1.26.4-1) unstable; urgency=medium
     shown size read from its boxes; autotests/mutants.py
     puts one fault at a time in and must see the suite fail.
 
- -- Daniel Ramos (Capitain Jack) <Capitain_Jack@yahoo.com>  Tue, 22 Dec 2026 12:12:04 +0000
+ -- Daniel Ramos (Capitain Jack) <Capitain_Jack@yahoo.com>  Tue, 22 Dec 2026 15:32:23 +0000
 
 stereo-layer (1.26.0-1) unstable; urgency=medium
 
