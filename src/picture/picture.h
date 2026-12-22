@@ -78,6 +78,14 @@ public:
     // the depth map is their second image (QImageReader::jumpToImage(1)) when the file's Stereo3DLayout is
     // "depthSeparate", read by its Stereo3DDepth text.
     static Picture load(const QString &path, const Options &options, const DepthOptions &depthOptions, DepthPicture depthPicture, OutputMode output);
+    // The same two, saying why there is no picture: where the file cannot be opened or decoded (Qt's allocation limit, a damaged file)
+    // the result is empty, as from the two above, and problem says why in a sentence (the file, the reader's reason, the
+    // picture's own size and the program's allocation limit), the line the layer also writes as a warning in the
+    // org.sparky.stereo.picture category; empty when there is a picture. No reduced picture is handed over in its place
+    // (row 1316). An unmarked picture is judged and handed over as it is shown, after the file's own orientation (row 1318).
+    static Picture load(const QString &path, const Options &options, OutputMode output, QString *problem);
+    static Picture load(const QString &path, const Options &options, const DepthOptions &depthOptions, DepthPicture depthPicture, OutputMode output,
+        QString *problem);
     // For pictures shown small, such as thumbnails: the policy of load() on an output that is not stereo, each image
     // decoded to fit within bound where the reader can, and the views scaled so that the pair side by side fits bound.
     // A file that cannot be a pair (no mark, no stereo format, no stereo shape) is not decoded: the result is empty.
@@ -124,10 +132,13 @@ public:
     // depth is not told from two pictures by this comparison.
     static bool pairByContent(const QImage &image);
     // Whether the file says nothing of itself (no mark, no format that is one: JPS, MPO, the .pns name; no second picture;
-    // not a drawing) and its shape as stored is a side by side pair's (2:1 to 3.6:1, no panorama mark): the pictures whose
-    // pair or flat verdict their halves decide (row 1311), a verdict that can be wrong either way. A file manager offers
-    // such a file's per-file input menu whether it shows it flat or as a pair (row 1316). The person's stored choice is
-    // not read. Reads the file's header only, its size first.
+    // not a drawing) and its shape as shown, after its own orientation (row 1318), is a side by side pair's (2:1 to 3.6:1,
+    // no panorama mark): the pictures whose pair or flat verdict their halves decide (row 1311), a verdict that can be
+    // wrong either way. A file manager offers such a file's per-file input menu whether it shows it flat or as a pair
+    // (row 1316). The person's stored choice is not read. Reads the file's header (all of a JPEG's marker
+    // segments and a PNG's chunks before its picture data), its size first, and asks for no picture. Some of KImageFormats'
+    // and Qt's readers decode to say their size (measured: HEIF's and XBM's): a HEIF outside that shape is told by its boxes
+    // instead, one inside it takes its reader's decode.
     static bool unmarkedInPairShape(const QString &path);
     static QString colorDisclaimer();
     // The user's correction stored with a file whose mark has its eyes the wrong way round (stereo-policy.h,

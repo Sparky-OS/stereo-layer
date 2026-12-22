@@ -1,0 +1,106 @@
+#!/usr/bin/python3 -I
+# SPDX-License-Identifier: GPL-2.0-or-later
+# SPDX-FileCopyrightText: 2026 Daniel Campos Ramos <Capitain_Jack@yahoo.com>
+"""Mutations of the picture rules, each of which the test suite must fail (rows 1311, 1316 and 1318).
+
+A test that passes whatever the code does proves nothing. Each mutation below changes one rule of src/picture in a copy of
+the tree; the suite run on that copy must fail. A mutation the suite survives is a rule no test holds.
+
+  mutants.py list                    the mutations, with the tests that hold each rule
+  mutants.py run NAME SOURCE BUILD   copies SOURCE (without .git) to BUILD/src, applies NAME, builds it in BUILD/b with
+                                     CMake and Ninja and runs ctest on NAME's tests; prints "NAME killed" (exit 0) or
+                                     "NAME SURVIVED" (exit 1); exit 2 when the mutation's text is not found exactly as
+                                     often as the table says (the code moved: the table needs its new form)
+
+Run it where the layer's build dependencies are (debian/control's Build-Depends), with QT_QPA_PLATFORM=offscreen.
+"""
+import os
+import shutil
+import subprocess
+import sys
+
+PICTURE = 'src/picture/picture.cpp'
+TESTS = 'unmarkedchoicetest|twopicturestest|unmarkedwidetest|filechoiceqmltest|heifsizetest'
+
+# name: (file, text, replacement, times the text is there, the rule it breaks)
+MUTATIONS = {
+    'swapkept': (PICTURE, 'facts->kept = stored.swapEyes || swapKept || ', 'facts->kept = stored.swapEyes || ', 1,
+                 'a swap kept in the older attribute stops the halves\' question'),
+    'righteye': (PICTURE, ' || stored.view == Picture::View::RightOnly;', ';', 1,
+                 'a kept right-eye view stops the halves\' question'),
+    'notasked': (PICTURE, '        logNotAsked(own, decision.panorama, shape, decision.anaglyph, why);', '        (void)why;', 1,
+                 'the log says when the halves are not asked'),
+    'fast': ('src/picture/twopictures.cpp', 'Qt::IgnoreAspectRatio, Qt::SmoothTransformation);',
+             'Qt::IgnoreAspectRatio, Qt::FastTransformation);', 1, 'the halves\' sample is Qt\'s smooth reduction'),
+    'shape-mark': (PICTURE, '    const Decision decision = decide(metadata, format, header, hasSecondImage(plain.imageCount(), format, metadata), {});\n    return decision.unmarked',
+                   '    const Decision decision = decide(QString(), format, header, hasSecondImage(plain.imageCount(), format, metadata), {});\n    return decision.unmarked', 1,
+                   'unmarkedInPairShape(): a file the reader gives a mark (Stereo3DLayout) is not offered a packing by its shape'),
+    'ster-crc': (PICTURE, '            return crc == qFromBigEndian<quint32>(header.constData() + at + 9);', '            return true;', 1,
+                 'the layer\'s own sTER walk takes a chunk as Qt\'s reader does: a wrong CRC is no mark'),
+    # Not here: dropping unmarkedInPairShape()'s own sTER walk. With the edition's Qt, whose PNG reader gives a valid sTER
+    # as the mark text on every route (the layer Depends on it), that walk decides nothing and the suite cannot fail it.
+    'shape-panorama': (PICTURE, 'return decision.unmarked && decision.pixels && !decision.panorama;',
+                       'return decision.unmarked && decision.pixels;', 1,
+                       'unmarkedInPairShape(): a Photo Sphere is not offered a packing by its shape'),
+    'shape-pixels': (PICTURE, 'return decision.unmarked && decision.pixels && !decision.panorama;',
+                     'return decision.unmarked && !decision.panorama;', 1,
+                     'unmarkedInPairShape(): a drawing (SVG) is not offered a packing by its shape'),
+    'shown-shape': (PICTURE, 'QImage turnedAsShown(const QImage &stored, QImageIOHandler::Transformations turn)\n{\n',
+                    'QImage turnedAsShown(const QImage &stored, QImageIOHandler::Transformations turn)\n{\n    return stored;\n', 1,
+                    'an unmarked picture is judged and handed over as it is shown, after its own orientation'),
+    'heif-turn': ('src/picture/heifsize.cpp', 'return turned ? size.transposed() : size;', 'return size;', 1,
+                  'a HEIF turned a quarter by its own box is as large as it is shown'),
+    'per-file-swap': ('src/picture/filechoicelist.cpp',
+                      '        if (swap && (choice.view == View::Mono || !shownAsPairForWriting(file))) {\n            continue;\n        }\n', '', 1,
+                      'the swap goes only into the files shown as pairs'),
+    'header-1mib': (PICTURE, 'QByteArray header = file.seek(0) ? file.read(jpeg ? end : std::max<qint64>(end, 1024 * 1024)) : QByteArray();',
+                    'QByteArray header = file.seek(0) ? file.read(1024 * 1024) : QByteArray();', 1,
+                    'a mark is read from all the marker segments or chunks before the picture data, not the first MiB'),
+}
+
+
+def apply(name, tree):
+    path, text, replacement, times, _ = MUTATIONS[name]
+    target = os.path.join(tree, path)
+    with open(target, encoding='utf-8') as f:
+        source = f.read()
+    found = source.count(text)
+    if found != times:
+        print(f'{name}: {path} holds the text {found} times, not {times}', file=sys.stderr)
+        sys.exit(2)
+    with open(target, 'w', encoding='utf-8') as f:
+        f.write(source.replace(text, replacement))
+
+
+def run(name, source, build):
+    tree = os.path.join(build, 'src')
+    if os.path.isdir(tree):
+        shutil.rmtree(tree)
+    shutil.copytree(source, tree, ignore=shutil.ignore_patterns('.git'), symlinks=True)
+    apply(name, tree)
+    work = os.path.join(build, 'b')
+    os.makedirs(work, exist_ok=True)
+    with open(os.path.join(build, 'build.log'), 'w') as log:
+        if not os.path.exists(os.path.join(work, 'build.ninja')):
+            subprocess.run(['cmake', '-G', 'Ninja', tree, '-DBUILD_TESTING=ON', '-DBUILD_EXAMPLES=OFF'], cwd=work, stdout=log,
+                           stderr=subprocess.STDOUT, check=True)
+        subprocess.run(['ninja', '-j4'], cwd=work, stdout=log, stderr=subprocess.STDOUT, check=True)
+    with open(os.path.join(build, 'ctest.log'), 'w') as log:
+        result = subprocess.run(['ctest', '-j4', '--output-on-failure', '-R', TESTS], cwd=work, stdout=log, stderr=subprocess.STDOUT)
+    print(f'{name} killed' if result.returncode != 0 else f'{name} SURVIVED')
+    return 0 if result.returncode != 0 else 1
+
+
+def main(argv):
+    if len(argv) == 2 and argv[1] == 'list':
+        for name, (path, _, _, _, rule) in MUTATIONS.items():
+            print(f'{name}\t{path}\t{rule}')
+        return 0
+    if len(argv) == 5 and argv[1] == 'run' and argv[2] in MUTATIONS:
+        return run(argv[2], argv[3], argv[4])
+    print(__doc__, file=sys.stderr)
+    return 2
+
+
+if __name__ == '__main__':
+    sys.exit(main(sys.argv))

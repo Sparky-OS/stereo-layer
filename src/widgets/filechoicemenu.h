@@ -42,7 +42,8 @@ public:
     explicit FileChoiceMenu(QWidget *parent = nullptr);
     ~FileChoiceMenu() override;
 
-    // The local files the menu acts on; the marks show the choice of the first.
+    // The local files the menu acts on; the marks show the choice of the first. Nothing is decoded here: what needs a
+    // file decoded (the save of a file kept as Not 3D, the size of the views) is found when the menu is about to be shown.
     void setFiles(const QStringList &paths);
     QStringList files() const;
 
@@ -55,6 +56,11 @@ public:
     // unmarked picture gets its packing by hand there) says false for one it shows flat: the swap and the save are
     // corrections of a pair and are then not offered, unless the file already has one to take back. True by default.
     void setShownAsPair(bool pair);
+    // The program's word per file (row 1316), for a menu that acts on several files: which of them it shows as pairs now
+    // (each a path of setFiles()); a file not named is shown flat. The swap and the save are offered when one of them is
+    // shown as a pair or keeps a correction to take back, and go only into those: a flat picture selected beside a pair
+    // is never given a swap. setShownAsPair() returns to one word for the list.
+    void setFilesShownAsPair(const QStringList &paths);
 
     // The packings the program cannot show in 3D where this menu is: their entries stay and say that one view is
     // shown here. None by default.

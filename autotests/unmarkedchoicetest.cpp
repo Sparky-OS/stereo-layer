@@ -4,12 +4,13 @@
 // What the halves' question (row 1311) never touches, through the layer's public API only, so that it also runs on a
 // layer that asks it of every file: a file the person keeps a swap or one eye for (in the store, or in the older swap
 // attribute), and a .pns, are pairs with the choice applied even where their halves are two pictures, no halves line is
-// written for them and the line that says the halves are not asked is; a picture that cannot be decoded whole has its
-// halves compared from a second, scaled decode on both routes, said in the log with the file's own size (row 1316); a
-// JPEG XL turned by its orientation gets one verdict, on its stored shape, as a turned JPEG does (row 1316), in all four
-// orientations that turn it; a drawing on a transparent background is flat whatever its ink (row 1316); and which files
-// a file manager offers the per-file input menu for by their shape (row 1316). The picture whose halves are two pictures
-// is the sample of the first guide drawing (twopictures/, figure 0.337).
+// written for them and the line that says the halves are not asked is; a picture that cannot be decoded whole gets no
+// picture from load(), with a warning that says why, and its thumbnail is judged from a second, scaled decode (row 1316);
+// an unmarked picture turned by its file's orientation (EXIF, JPEG XL) is judged as it is shown, on every route, its eyes
+// the halves of the picture as shown (row 1318); a drawing on a transparent background is flat whatever its ink (row
+// 1316); which files a file manager offers the per-file input menu for by their shape (row 1316); and a mark that lies
+// past the file's first MiB is read (row 1316). The picture whose halves are two pictures is the sample of the first
+// guide drawing (twopictures/, figure 0.337).
 
 #include "picture.h"
 
@@ -141,6 +142,65 @@ QByteArray exifOrientation(quint16 value)
     segment.append(char((app1.size() + 2) >> 8)).append(char((app1.size() + 2) & 0xff));
     return segment + app1;
 }
+
+// a PNG chunk with its length and CRC (PNG third edition 5.3)
+QByteArray pngChunk(const QByteArray &type, const QByteArray &data)
+{
+    QByteArray chunk;
+    const auto u32 = [&chunk](quint32 v) {
+        for (int s = 24; s >= 0; s -= 8) {
+            chunk.append(char((v >> s) & 0xff));
+        }
+    };
+    u32(quint32(data.size()));
+    const QByteArray body = type + data;
+    chunk += body;
+    u32(quint32(crc32(0, reinterpret_cast<const Bytef *>(body.constData()), uInt(body.size()))));
+    return chunk;
+}
+
+// count APP2 segments of 64 KiB that are no one's mark, the most a marker segment holds (ITU-T T.81 B.1.1.4)
+QByteArray jpegFiller(int count)
+{
+    QByteArray segments;
+    for (int i = 0; i < count; ++i) {
+        QByteArray segment("\xff\xe2\xff\xff", 4);
+        segment += QByteArray("FILLER", 6) + QByteArray(65533 - 6, 'x');
+        segments += segment;
+    }
+    return segments;
+}
+
+// the picture a viewer shows: the file read with its orientation applied, as Qt's reader applies it when asked
+QImage shownPicture(const QString &path)
+{
+    QImageReader reader(path);
+    reader.setAutoTransform(true);
+    return reader.read().convertToFormat(QImage::Format_RGB32);
+}
+
+// a JPEG of stored with its EXIF orientation
+bool writeTurnedJpeg(const QString &path, const QImage &stored, int orientation)
+{
+    QByteArray jpeg;
+    {
+        QBuffer buffer(&jpeg);
+        if (!buffer.open(QIODevice::WriteOnly) || !stored.save(&buffer, "JPEG", 90)) {
+            return false;
+        }
+    }
+    jpeg.insert(2, exifOrientation(quint16(orientation)));
+    QFile file(path);
+    return file.open(QIODevice::WriteOnly) && file.write(jpeg) == jpeg.size();
+}
+
+// the eyes of a pair are the halves of the picture as shown
+bool eyesAsShown(const Picture &picture, const QImage &shown)
+{
+    const int half = shown.width() / 2;
+    return picture.isStereo() && picture.left.convertToFormat(QImage::Format_RGB32) == shown.copy(0, 0, half, shown.height())
+        && picture.right.convertToFormat(QImage::Format_RGB32) == shown.copy(half, 0, shown.width() - half, shown.height());
+}
 }
 
 class UnmarkedChoiceTest : public QObject
@@ -255,10 +315,11 @@ private Q_SLOTS:
         QCOMPARE(notAskedLines(), 2);
     }
 
-    // The whole picture cannot be decoded (Qt's allocation limit, as QT_IMAGEIO_MAXALLOC sets it): it is read again, scaled
-    // by JPEG's handler with its halves as wide as the sample, and the halves are compared from that on both routes (row
-    // 1316): the drawing is flat and the real pair a pair, as decoded whole, and the line names the file's own size and the
-    // second decode.
+    // The whole picture cannot be decoded (Qt's allocation limit, as QT_IMAGEIO_MAXALLOC sets it). The viewer's route gets
+    // no picture, as before row 1316, and a warning in the layer's category says why, also where debug lines are off (as
+    // Debian's qtlogging.ini sets them): a reduced picture handed over as the picture would be a silent substitute (row
+    // 1316). The thumbnail's route, asked for a small picture, reads it again scaled by JPEG's handler with its halves as
+    // wide as the sample and compares them from that: the drawing is flat and the real pair a pair, as decoded whole.
     void notDecodedWhole_data()
     {
         QTest::addColumn<bool>("drawing");
@@ -273,76 +334,108 @@ private Q_SLOTS:
         QVERIFY(!path.isEmpty());
         const int limit = QImageReader::allocationLimit();
         QImageReader::setAllocationLimit(1);
+        QLoggingCategory::setFilterRules(QStringLiteral("*.debug=false"));
+        messages.clear();
+        const Picture viewer = Picture::load(path, {}, OutputMode::Stereo);
+        const QStringList warned = messages;
+        QLoggingCategory::setFilterRules(QStringLiteral("org.sparky.stereo.picture.debug=true"));
         messages.clear();
         const Picture thumbnail = Picture::loadPair(path, QSize(128, 128), {});
-        const Picture viewer = Picture::load(path, {}, OutputMode::Stereo);
         QImageReader::setAllocationLimit(limit);
         const QString lines = messages.join(QLatin1Char('\n'));
+        QVERIFY2(viewer.original.isNull() && !viewer.isStereo(), "the viewer's route got a reduced picture");
+        QVERIFY2(warned.size() == 1 && warned.first().contains(QStringLiteral("could not be decoded"))
+                     && warned.first().contains(QStringLiteral("2400x750 pixels")) && warned.first().contains(QStringLiteral("allocation limit")),
+            qPrintable(warned.join(QLatin1Char('\n'))));
         QCOMPARE(thumbnail.isStereo(), !drawing);
-        QCOMPARE(viewer.isStereo(), !drawing);
-        QVERIFY2(!viewer.original.isNull(), "the viewer's route gets no picture");
-        QCOMPARE(viewer.original.width(), 512);
-        QCOMPARE(halvesLines(), 2);
+        QCOMPARE(halvesLines(), 1);
         QVERIFY2(said(QStringLiteral("QSize(2400, 750)")) && said(QStringLiteral("the sample is from a second decode at 512x160: the whole picture could not be decoded: ")),
             qPrintable(lines));
-        // decoded whole, the same file gets the same verdict
+        // decoded whole, the same file gets the same verdict on both routes
         QCOMPARE(Picture::loadPair(path, QSize(128, 128), {}).isStereo(), !drawing);
         QCOMPARE(Picture::load(path, {}, OutputMode::Stereo).isStereo(), !drawing);
     }
 
-    // A JPEG XL turned by its orientation is judged as a turned JPEG is, on its shape as stored, from the viewer's route and
-    // the thumbnail's alike, as Gwenview's own reader judges it (row 1316), in each of the four orientations that turn it a
-    // quarter; a flat one is handed to the viewer turned as it is shown, as Qt's reader turns it.
-    void turnedJpegXl_data()
+    // load()'s overload that says why there is no picture (row 1316): the same sentence as the warning, empty with a picture
+    void notDecodedWholeSaid()
     {
+        const QImage big = twoPictures().scaled(2400, 750, Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
+        const QString path = write(QStringLiteral("big-said.jpg"), big, "JPEG");
+        const int limit = QImageReader::allocationLimit();
+        QImageReader::setAllocationLimit(1);
+        QString problem;
+        const Picture viewer = Picture::load(path, {}, OutputMode::Stereo, &problem);
+        QImageReader::setAllocationLimit(limit);
+        QVERIFY(viewer.original.isNull());
+        QVERIFY2(problem.startsWith(path + QStringLiteral(" could not be decoded: ")) && problem.contains(QStringLiteral("2400x750 pixels"))
+                     && problem.contains(QStringLiteral("is 1 MB")),
+            qPrintable(problem));
+        QVERIFY(!Picture::load(path, {}, {}, Picture::DepthPicture::Shown, OutputMode::Stereo, &problem).original.isNull());
+        QVERIFY(problem.isEmpty());
+        // a file that cannot be opened is said too
+        const QString absent = path + QStringLiteral(".absent");
+        QVERIFY(Picture::load(absent, {}, OutputMode::Stereo, &problem).original.isNull());
+        QVERIFY2(problem.startsWith(absent + QStringLiteral(" could not be opened: ")), qPrintable(problem));
+    }
+
+    // A JPEG XL or a HEIF turned by its orientation, unmarked, is judged as it is shown (row 1318): its shape and its halves after the
+    // turn, from the viewer's route and the thumbnail's alike, in each of the four orientations that turn it a quarter; a
+    // pair's eyes are the halves of the picture as shown, and a flat one is handed to the viewer turned as it is shown.
+    void turnedJpegXlAndHeif_data()
+    {
+        QTest::addColumn<QByteArray>("format");
         QTest::addColumn<int>("orientation");
         QTest::addColumn<bool>("tall");
         QTest::addColumn<bool>("pair");
-        for (int orientation : {5, 6, 7, 8}) {
-            QTest::addRow("orientation %d, stored tall, shown in the band", orientation) << orientation << true << false;
-            QTest::addRow("orientation %d, stored in the band, shown tall", orientation) << orientation << false << true;
+        for (const char *format : {"jxl", "heic"}) {
+            for (int orientation : {5, 6, 7, 8}) {
+                QTest::addRow("%s, orientation %d, stored tall, shown in the band", format, orientation) << QByteArray(format) << orientation << true << true;
+                QTest::addRow("%s, orientation %d, stored in the band, shown tall", format, orientation) << QByteArray(format) << orientation << false << false;
+            }
         }
     }
-    void turnedJpegXl()
+    void turnedJpegXlAndHeif()
     {
+        QFETCH(QByteArray, format);
         QFETCH(int, orientation);
         QFETCH(bool, tall);
         QFETCH(bool, pair);
-        if (!QImageWriter::supportedImageFormats().contains("jxl")) {
-            QSKIP("the JPEG XL image plugin (kimageformat6-plugins) is needed");
+        if (!QImageWriter::supportedImageFormats().contains(format)) {
+            QSKIP("KImageFormats' plugin (kimageformat6-plugins) with a writer for this format is needed");
         }
         // stored: the real pair at 2400 wide (in the band), or that picture turned (tall)
         const QImage wide = realPair().scaled(2400, 675, Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
         const QImage stored = tall ? wide.transformed(QTransform().rotate(-90)) : wide;
-        const QString path = dir.filePath(QStringLiteral("turned-%1-%2.jxl").arg(orientation).arg(tall ? QStringLiteral("tall") : QStringLiteral("wide")));
-        QImageWriter writer(path, "jxl");
+        const QString path = dir.filePath(QStringLiteral("turned-%1-%2.%3").arg(orientation).arg(tall ? QStringLiteral("tall") : QStringLiteral("wide"), QString::fromLatin1(format)));
+        QImageWriter writer(path, format);
         writer.setTransformation(orientationTurn(orientation));
         QVERIFY2(writer.write(stored), qPrintable(writer.errorString()));
         QImageReader turned(path);
         QCOMPARE(turned.transformation(), orientationTurn(orientation));
-        turned.setAutoTransform(true);
-        const QImage shown = turned.read();
+        const QImage shown = shownPicture(path);
         QCOMPARE(shown.size(), stored.size().transposed());
         const Picture viewer = Picture::load(path, {}, OutputMode::Stereo);
         const bool thumbnail = Picture::loadPair(path, QSize(256, 256), {}).isStereo();
         QCOMPARE(thumbnail, viewer.isStereo());
         QCOMPARE(viewer.isStereo(), pair);
-        if (!pair) {
-            QCOMPARE(viewer.original.convertToFormat(QImage::Format_RGB32), shown.convertToFormat(QImage::Format_RGB32));
+        if (pair) {
+            QVERIFY2(eyesAsShown(viewer, shown), "the eyes are not the halves of the picture as shown");
+        } else {
+            QCOMPARE(viewer.original.convertToFormat(QImage::Format_RGB32), shown);
         }
     }
 
-    // a JPEG turned by its EXIF orientation: Qt's reader keeps the stored orientation unless asked (autoTransform is off
-    // by default) and the layer does not ask for JPEG, so both routes judge the stored shape: one verdict, but not on the
-    // shape a viewer that applies the orientation shows (queue row 1318 holds what that needs)
+    // A JPEG turned by its EXIF orientation, unmarked, is judged as it is shown (row 1318), as the JPEG XL above: Qt's
+    // reader keeps the stored orientation unless asked (autoTransform is off by default), and the layer turns the picture
+    // it decoded as stored by the file's orientation before its shape and its halves are asked.
     void turnedJpeg_data()
     {
         QTest::addColumn<int>("orientation");
         QTest::addColumn<bool>("tall");
         QTest::addColumn<bool>("pair");
         for (int orientation : {5, 6, 7, 8}) {
-            QTest::addRow("orientation %d, stored tall, shown in the band", orientation) << orientation << true << false;
-            QTest::addRow("orientation %d, stored in the band, shown tall", orientation) << orientation << false << true;
+            QTest::addRow("orientation %d, stored tall, shown in the band", orientation) << orientation << true << true;
+            QTest::addRow("orientation %d, stored in the band, shown tall", orientation) << orientation << false << false;
         }
     }
     void turnedJpeg()
@@ -352,22 +445,142 @@ private Q_SLOTS:
         QFETCH(bool, pair);
         const QImage wide = realPair().scaled(2400, 675, Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
         const QImage stored = tall ? wide.transformed(QTransform().rotate(-90)) : wide;
-        QByteArray jpeg;
-        {
-            QBuffer buffer(&jpeg);
-            QVERIFY(buffer.open(QIODevice::WriteOnly));
-            QVERIFY(stored.save(&buffer, "JPEG", 90));
-        }
-        jpeg.insert(2, exifOrientation(quint16(orientation)));
         const QString path = dir.filePath(QStringLiteral("turned-%1-%2.jpg").arg(orientation).arg(tall ? QStringLiteral("tall") : QStringLiteral("wide")));
-        QFile file(path);
-        QVERIFY(file.open(QIODevice::WriteOnly) && file.write(jpeg) == jpeg.size());
-        file.close();
+        QVERIFY(writeTurnedJpeg(path, stored, orientation));
         QCOMPARE(QImageReader(path).transformation(), orientationTurn(orientation));
-        const bool viewer = Picture::load(path, {}, OutputMode::Stereo).isStereo();
+        const QImage shown = shownPicture(path);
+        QCOMPARE(shown.size(), stored.size().transposed());
+        const Picture viewer = Picture::load(path, {}, OutputMode::Stereo);
         const bool thumbnail = Picture::loadPair(path, QSize(256, 256), {}).isStereo();
-        QCOMPARE(thumbnail, viewer);
-        QCOMPARE(viewer, pair);
+        QCOMPARE(thumbnail, viewer.isStereo());
+        QCOMPARE(viewer.isStereo(), pair);
+        if (pair) {
+            QVERIFY2(eyesAsShown(viewer, shown), "the eyes are not the halves of the picture as shown");
+        } else {
+            QCOMPARE(viewer.original.convertToFormat(QImage::Format_RGB32), shown);
+        }
+    }
+
+    // Orientations that mirror or turn a picture half round (EXIF 2, 3, 4) keep its shape and change which half is seen on
+    // the left: the eyes of an unmarked pair are the halves of the picture as shown (row 1318).
+    void mirroredJpeg_data()
+    {
+        QTest::addColumn<int>("orientation");
+        QTest::newRow("orientation 2, mirrored") << 2;
+        QTest::newRow("orientation 3, turned half round") << 3;
+        QTest::newRow("orientation 4, flipped") << 4;
+    }
+    void mirroredJpeg()
+    {
+        QFETCH(int, orientation);
+        const QImage wide = realPair().scaled(2400, 675, Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
+        const QString path = dir.filePath(QStringLiteral("mirrored-%1.jpg").arg(orientation));
+        QVERIFY(writeTurnedJpeg(path, wide, orientation));
+        QVERIFY(QImageReader(path).transformation() != QImageIOHandler::TransformationNone);
+        const QImage shown = shownPicture(path);
+        QCOMPARE(shown.size(), wide.size());
+        const Picture viewer = Picture::load(path, {}, OutputMode::Stereo);
+        QVERIFY2(eyesAsShown(viewer, shown), "the eyes are not the halves of the picture as shown");
+        const Picture thumbnail = Picture::loadPair(path, QSize(256, 256), {});
+        QVERIFY(thumbnail.isStereo());
+    }
+
+    // The viewer's own reader (Gwenview's adapter: the bytes read with Qt's default, the orientation not applied, then
+    // Picture::fromReader() with the file's path): the same verdict and the same eyes as load() (row 1318).
+    void turnedOnTheViewersRoute()
+    {
+        const QImage wide = realPair().scaled(2400, 675, Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
+        const QString path = dir.filePath(QStringLiteral("viewer-turned-6.jpg"));
+        QVERIFY(writeTurnedJpeg(path, wide.transformed(QTransform().rotate(-90)), 6));
+        QFile file(path);
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        const QByteArray header = file.peek(1024 * 1024);
+        QImageReader reader(&file);
+        const QImage primary = reader.read();
+        QCOMPARE(primary.size(), QSize(675, 2400));
+        const Picture viewer = Picture::fromReader(path, reader, primary, primary.text(QStringLiteral("Stereo3DLayout")), reader.format(), header, {},
+            OutputMode::Stereo);
+        QVERIFY2(eyesAsShown(viewer, shownPicture(path)), "the viewer's route does not show the pair as shown");
+    }
+
+    // A packing the person gives a turned picture without a mark has its view size guessed from the frame as shown (row
+    // 747 and 1318): stored 1080x3840 (the shape of no single picture's pair: half size views) and shown 3840x1080, two
+    // 16:9 pictures side by side, so full size views.
+    void turnedViewSize()
+    {
+        const QImage wide = realPair().scaled(3840, 1080, Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
+        const QString path = dir.filePath(QStringLiteral("turned-view-size.jpg"));
+        QVERIFY(writeTurnedJpeg(path, wide.transformed(QTransform().rotate(-90)), 6));
+        Picture::Options choice;
+        choice.inputLayout = Picture::Layout::SideBySide;
+        QVERIFY(Picture::setFileChoice(path, choice));
+        QCOMPARE(Picture::fileViewSize(path), Picture::ViewSize::Full);
+    }
+
+    // Qt's reader scales a picture as it is stored, before it applies the orientation (QImageReader::read(): the handler's
+    // ScaledSize, then the turn): so the second, scaled read of a turned picture asks for the stored shape. Settled here,
+    // on Qt's JPEG reader, which scales itself.
+    void scaledBeforeTheTurn()
+    {
+        const QImage wide = realPair().scaled(2400, 675, Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
+        const QString path = dir.filePath(QStringLiteral("scaled-turned-6.jpg"));
+        QVERIFY(writeTurnedJpeg(path, wide.transformed(QTransform().rotate(-90)), 6));
+        QImageReader reader(path);
+        QVERIFY(reader.supportsOption(QImageIOHandler::ScaledSize));
+        reader.setAutoTransform(true);
+        reader.setScaledSize(QSize(160, 600));
+        QCOMPARE(reader.read().size(), QSize(600, 160));
+    }
+
+    // A mark past the file's first MiB (row 1316; PNG third edition 14.3.2 and ITU-T T.81 B.1.1.4: a chunk or a marker
+    // segment is found by the lengths before it, wherever the writer put it): a PNG with 1.1 MiB of text before its sTER,
+    // and a JPS whose descriptor follows 1.1 MiB of other segments, are marked on every route; the drawing they declare a
+    // pair is a pair by its mark, never flat by its halves, and no file manager offers it a packing by its shape.
+    void markPastOneMiB_data()
+    {
+        QTest::addColumn<QString>("name");
+        QTest::newRow("PNG, sTER after 1.1 MiB of text") << QStringLiteral("far-mark.png");
+        QTest::newRow("JPS, the descriptor after 1.1 MiB of segments") << QStringLiteral("far-mark.jpg");
+    }
+    void markPastOneMiB()
+    {
+        QFETCH(QString, name);
+        const QString path = dir.filePath(name);
+        if (name.endsWith(QLatin1String(".png"))) {
+            QByteArray png;
+            QBuffer buffer(&png);
+            QVERIFY(buffer.open(QIODevice::WriteOnly) && twoPictures().save(&buffer, "PNG"));
+            // IHDR is the first chunk, 25 bytes after the signature; then the text, then sTER mode 0 (cross-fuse, right eye first)
+            const QByteArray text = pngChunk("tEXt", QByteArray("Comment\0", 8) + QByteArray(1100 * 1024, 'x'));
+            png.insert(8 + 25, text + pngChunk("sTER", QByteArray("\x00", 1)));
+            QFile file(path);
+            QVERIFY(file.open(QIODevice::WriteOnly) && file.write(png) == png.size());
+        } else {
+            // the descriptor the layer writes when the person saves "side by side" into the file, then 18 segments of
+            // 64 KiB put before every other segment
+            QVERIFY(twoPictures().save(path, "JPEG", 90));
+            Picture::Options choice;
+            choice.inputLayout = Picture::Layout::SideBySide;
+            QVERIFY(Picture::setFileChoice(path, choice));
+            const Picture::SaveResult saved = Picture::saveFileChoice(path);
+            QVERIFY2(saved.success, qPrintable(saved.error));
+            QFile file(path);
+            QVERIFY(file.open(QIODevice::ReadOnly));
+            QByteArray jpeg = file.readAll();
+            file.close();
+            QVERIFY(jpeg.indexOf("_JPSJPS_") > 0 && jpeg.indexOf("_JPSJPS_") < 1024 * 1024);
+            jpeg.insert(2, jpegFiller(18));
+            QVERIFY(jpeg.indexOf("_JPSJPS_") > 1024 * 1024);
+            QVERIFY(file.open(QIODevice::WriteOnly | QIODevice::Truncate) && file.write(jpeg) == jpeg.size());
+        }
+        QVERIFY(!Picture::hasFileChoice(path));
+        messages.clear();
+        QVERIFY2(!Picture::unmarkedInPairShape(path), "a marked file is offered a packing by its shape");
+        const Picture viewer = Picture::load(path, {}, OutputMode::Stereo);
+        QVERIFY2(viewer.isStereo(), qPrintable(messages.join(QLatin1Char('\n'))));
+        QVERIFY(viewer.source == Picture::Source::FileMark || viewer.source == Picture::Source::Format);
+        QVERIFY(Picture::loadPair(path, QSize(256, 256), {}).isStereo());
+        QCOMPARE(halvesLines(), 0);
     }
 
     // A drawing on a transparent background, in black ink or in white: flat on both routes, its halves two pictures
@@ -390,8 +603,8 @@ private Q_SLOTS:
     }
 
     // The files a file manager offers the per-file input menu for by their shape (row 1316): unmarked, a pair's shape as
-    // stored, not a drawing, whatever the halves decided; a file with a mark, the .pns name, another shape, a turned
-    // JPEG whose stored shape is tall, or a drawing is not among them.
+    // shown (row 1318), not a drawing, whatever the halves decided; a file with a mark, the .pns name, another shape, a
+    // turned JPEG shown tall, or a drawing is not among them.
     void unmarkedInPairShape_data()
     {
         QTest::addColumn<QString>("name");
@@ -402,8 +615,14 @@ private Q_SLOTS:
         QTest::newRow("a photograph's shape (4:3)") << QStringLiteral("photo.png") << false;
         QTest::newRow("the .pns name") << QStringLiteral("named.pns") << false;
         QTest::newRow("a PNG marked by sTER") << QStringLiteral("marked.png") << false;
-        QTest::newRow("a turned JPEG stored tall") << QStringLiteral("turned-tall.jpg") << false;
+        QTest::newRow("a PNG with an sTER of no mode PNG defines (7): no mark") << QStringLiteral("unknown-mode.png") << true;
+        QTest::newRow("a PNG with an sTER whose CRC is wrong: no mark") << QStringLiteral("wrong-crc.png") << true;
+        QTest::newRow("a Photo Sphere JPEG (2:1)") << QStringLiteral("sphere.jpg") << false;
+        QTest::newRow("a turned JPEG stored tall, shown in the band") << QStringLiteral("turned-tall.jpg") << true;
+        QTest::newRow("a turned JPEG stored in the band, shown tall") << QStringLiteral("turned-wide.jpg") << false;
         QTest::newRow("an SVG drawing of a pair's shape") << QStringLiteral("drawing.svg") << false;
+        QTest::newRow("a flat drawing as HEIF") << QStringLiteral("drawing.heic") << true;
+        QTest::newRow("a 4:3 photo as HEIF, by its boxes") << QStringLiteral("photo.heic") << false;
         QTest::newRow("no such file") << QStringLiteral("absent.png") << false;
     }
     void unmarkedInPairShape()
@@ -420,17 +639,24 @@ private Q_SLOTS:
             QVERIFY(realPair().save(path, "PNG"));
         } else if (name == QLatin1String("drawing.jpg")) {
             QVERIFY(drawing.save(path, "JPEG", 90));
+        } else if (name.endsWith(QLatin1String(".heic"))) {
+            if (!QImageWriter::supportedImageFormats().contains("heic")) {
+                QSKIP("no HEIF writer on this system");
+            }
+            QVERIFY(drawing.scaled(name == QLatin1String("photo.heic") ? QSize(640, 480) : QSize(960, 320)).save(path, "HEIC", 90));
         } else if (name == QLatin1String("photo.png")) {
             QVERIFY(drawing.scaled(400, 300).save(path, "PNG"));
-        } else if (name == QLatin1String("marked.png")) {
-            // sTER (PNG Extensions 1.4.0, 3.6), mode 1, right after IHDR, with its CRC
+        } else if (name == QLatin1String("marked.png") || name == QLatin1String("unknown-mode.png") || name == QLatin1String("wrong-crc.png")) {
+            // sTER (PNG Extensions 1.4.0, 3.6), mode 1, right after IHDR, with its CRC; on the drawing, mode 7, which PNG
+            // does not define, or mode 1 with a wrong CRC (the chunk is ignored, PNG third edition 13.2, as Qt's reader does)
             QByteArray png;
             QBuffer buffer(&png);
             QVERIFY(buffer.open(QIODevice::WriteOnly));
-            QVERIFY(realPair().save(&buffer, "PNG"));
-            const QByteArray body("sTER\x01", 5);
+            QVERIFY((name == QLatin1String("marked.png") ? realPair() : drawing).save(&buffer, "PNG"));
+            const QByteArray body(name == QLatin1String("unknown-mode.png") ? "sTER\x07" : "sTER\x01", 5);
             QByteArray chunk("\0\0\0\x01", 4);
-            const quint32 crc = quint32(crc32(0, reinterpret_cast<const Bytef *>(body.constData()), uInt(body.size())));
+            const quint32 crc = quint32(crc32(0, reinterpret_cast<const Bytef *>(body.constData()), uInt(body.size())))
+                ^ (name == QLatin1String("wrong-crc.png") ? 0x00ff0000u : 0u);
             chunk += body;
             chunk.append(char(crc >> 24)).append(char((crc >> 16) & 0xff)).append(char((crc >> 8) & 0xff)).append(char(crc & 0xff));
             png.insert(8 + 25, chunk);
@@ -442,6 +668,21 @@ private Q_SLOTS:
             QVERIFY(buffer.open(QIODevice::WriteOnly));
             QVERIFY(drawing.transformed(QTransform().rotate(-90)).save(&buffer, "JPEG", 90));
             jpeg.insert(2, exifOrientation(6));
+            QFile file(path);
+            QVERIFY(file.open(QIODevice::WriteOnly) && file.write(jpeg) == jpeg.size());
+        } else if (name == QLatin1String("turned-wide.jpg")) {
+            QVERIFY(writeTurnedJpeg(path, drawing, 6));
+        } else if (name == QLatin1String("sphere.jpg")) {
+            // a 2:1 picture whose XMP says an equirectangular panorama (Google's Photo Sphere XMP, in APP1)
+            QByteArray jpeg;
+            QBuffer buffer(&jpeg);
+            QVERIFY(buffer.open(QIODevice::WriteOnly));
+            QVERIFY(realPair().scaled(1600, 800, Qt::IgnoreAspectRatio, Qt::SmoothTransformation).save(&buffer, "JPEG", 90));
+            const QByteArray xmp = QByteArray("http://ns.adobe.com/xap/1.0/\0", 29)
+                + "<x xmlns:p='http://ns.google.com/photos/1.0/panorama/' p:ProjectionType='equirectangular'/>";
+            QByteArray app1("\xff\xe1", 2);
+            app1.append(char((xmp.size() + 2) >> 8)).append(char((xmp.size() + 2) & 0xff));
+            jpeg.insert(2, app1 + xmp);
             QFile file(path);
             QVERIFY(file.open(QIODevice::WriteOnly) && file.write(jpeg) == jpeg.size());
         } else if (name == QLatin1String("drawing.svg")) {

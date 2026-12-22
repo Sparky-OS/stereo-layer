@@ -60,8 +60,14 @@ public:
     QStringList files() const;
     void setVideo(bool video);
     bool video() const;
+    // One word for the list: the program shows its files as pairs (true, the default) or flat. For one file it is that
+    // file's; for several, a swap is written only into the files the layer itself shows as pairs (row 1316). Forgets the
+    // per-file word of setPairFiles().
     void setShownAsPair(bool pair);
     bool shownAsPair() const;
+    // The program's word per file (row 1316): which of the files it shows as pairs now; a file not named is shown flat.
+    // The swap is offered when one of them is (or a file keeps a swap to take back) and written only into those.
+    void setPairFiles(const QStringList &paths);
     void setShownAsOneView(const QList<Picture::Layout> &layouts);
     QList<Picture::Layout> shownAsOneView() const;
 
@@ -77,8 +83,13 @@ public:
     bool isGroupOffered(Group group) const;
     bool swapEyes() const;
     bool isSwapEnabled() const;
+    // Whether a file of the list has a correction that can go into it: it keeps a choice, and is shown as a pair by it, or
+    // keeps a swap, or keeps Not 3D or one eye while it is a pair leaving that aside (a correction for 3D is not offered
+    // on 2D content, row 1316). Asked when it is read (a file kept as Not 3D is decoded small), not at refresh().
     bool isSaveEnabled() const;
-    // Whether the first file's views have a size to choose (Picture::fileViewSize() is Half or Full), and which
+    // Whether the first file's views have a size to choose (Picture::fileViewSize() is Half or Full), and which; asked
+    // when it is read (the file may be decoded), not at refresh() (row 1316: a file manager refreshes the list at every
+    // change of the selection)
     bool isViewSizeOffered() const;
     bool halfViews() const;
 
@@ -103,10 +114,26 @@ private:
     QList<Picture::Layout> m_oneView;
     Picture::Options m_first;
     int m_chosen = -1;
+    // the program's word for one file shown as a pair (a swap is written into it)
+    bool pairWord(const QString &file) const;
+    bool shownAsPairForWriting(const QString &file) const;
+    bool saveFits(const QString &file) const;
+    void knowSave() const;
+    void knowViewSize() const;
+
     bool m_video = false;
     bool m_pair = true;
+    QStringList m_pairFiles;
+    bool m_pairFilesGiven = false;
     bool m_swapEnabled = false;
-    bool m_saveEnabled = false;
-    Picture::ViewSize m_viewSize = Picture::ViewSize::Unknown;
+    bool m_swapChecked = false;
+    mutable bool m_saveKnown = false;
+    mutable bool m_saveEnabled = false;
+    mutable bool m_viewSizeKnown = false;
+    mutable Picture::ViewSize m_viewSize = Picture::ViewSize::Unknown;
 };
+
+// Whether the file is shown as a pair by its marks, the person's packing and swap, its shape and its halves, leaving the
+// person's view of it aside (Not 3D, one eye): a sample decoded as for a thumbnail (picture.cpp)
+bool pairLeavingViewAside(const QString &path);
 }

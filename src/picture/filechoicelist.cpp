@@ -137,7 +137,57 @@ bool FileChoiceList::shownAsPair() const { return m_pair; }
 void FileChoiceList::setShownAsPair(bool pair)
 {
     m_pair = pair;
+    m_pairFilesGiven = false;
+    m_pairFiles.clear();
     refresh();
+}
+
+void FileChoiceList::setPairFiles(const QStringList &paths)
+{
+    m_pairFiles = paths;
+    m_pairFilesGiven = true;
+    refresh();
+}
+
+bool FileChoiceList::pairWord(const QString &file) const { return m_pairFilesGiven ? m_pairFiles.contains(file) : m_pair; }
+
+bool FileChoiceList::shownAsPairForWriting(const QString &file) const
+{
+    // one word for several files says that some are pairs, not which: the layer's own verdict of each (row 1316)
+    if (m_pairFilesGiven || !m_pair || m_files.size() == 1) {
+        return pairWord(file);
+    }
+    return Picture::loadPair(file, QSize(256, 256), {}).isStereo();
+}
+
+bool FileChoiceList::saveFits(const QString &file) const
+{
+    const Picture::Options choice = Picture::fileChoice(file);
+    if (choice.swapEyes || (choice.view == View::Stereo && (choice.inputLayout != Layout::None || choice.anaglyph != Anaglyph::None))) {
+        // a kept swap, or the packing the person gave the file: it is shown as a pair by it
+        return true;
+    }
+    // Not 3D or one eye: a correction of 3D content only where the file is a pair leaving that aside
+    return choice.view != View::Stereo && pairLeavingViewAside(file);
+}
+
+void FileChoiceList::knowSave() const
+{
+    if (!m_saveKnown) {
+        m_saveEnabled = std::any_of(m_files.cbegin(), m_files.cend(), [this](const QString &file) {
+            return saveFits(file);
+        });
+        m_saveKnown = true;
+    }
+}
+
+void FileChoiceList::knowViewSize() const
+{
+    if (!m_viewSizeKnown) {
+        // the size of the views is a picture's question: a video's views are sized by its stream (row 747 changes no video)
+        m_viewSize = !m_files.isEmpty() && !m_video ? Picture::fileViewSize(m_files.first()) : Picture::ViewSize::Unknown;
+        m_viewSizeKnown = true;
+    }
 }
 
 QList<Picture::Layout> FileChoiceList::shownAsOneView() const { return m_oneView; }
@@ -159,13 +209,21 @@ void FileChoiceList::refresh()
             break;
         }
     }
-    // one flat picture has no eyes to swap; a swap that is kept can always be taken back
-    m_swapEnabled = any && m_first.view != View::Mono && (m_pair || m_first.swapEyes);
-    m_saveEnabled = std::any_of(m_files.cbegin(), m_files.cend(), [](const QString &file) {
-        return Picture::hasFileChoice(file);
-    });
-    // the size of the views is a picture's question: a video's views are sized by its stream (row 747 changes no video)
-    m_viewSize = any && !m_video ? Picture::fileViewSize(m_files.first()) : Picture::ViewSize::Unknown;
+    // The swap corrects a pair, per file (row 1316): offered when a file of the list is shown as a pair (the program's
+    // word for it) or keeps a swap to take back, never for one flat picture; its mark is the first such file's.
+    m_swapEnabled = false;
+    m_swapChecked = false;
+    for (int index = 0; index < m_files.size(); ++index) {
+        const Picture::Options choice = index == 0 ? m_first : Picture::fileChoice(m_files.at(index));
+        if (choice.view != View::Mono && (choice.swapEyes || pairWord(m_files.at(index)))) {
+            m_swapEnabled = true;
+            m_swapChecked = choice.swapEyes;
+            break;
+        }
+    }
+    // the save and the size of the views are found when asked (knowSave(), knowViewSize())
+    m_saveKnown = false;
+    m_viewSizeKnown = false;
     Q_EMIT stateChanged();
 }
 
@@ -195,15 +253,27 @@ bool FileChoiceList::isGroupOffered(Group group) const
     return group != Group::Sequence || m_video || (m_chosen >= 0 && m_entries.at(m_chosen).group == Group::Sequence);
 }
 
-bool FileChoiceList::swapEyes() const { return !m_files.isEmpty() && m_first.swapEyes; }
+bool FileChoiceList::swapEyes() const { return !m_files.isEmpty() && (m_swapEnabled ? m_swapChecked : m_first.swapEyes); }
 
 bool FileChoiceList::isSwapEnabled() const { return m_swapEnabled; }
 
-bool FileChoiceList::isSaveEnabled() const { return m_saveEnabled; }
+bool FileChoiceList::isSaveEnabled() const
+{
+    knowSave();
+    return m_saveEnabled;
+}
 
-bool FileChoiceList::isViewSizeOffered() const { return m_viewSize != Picture::ViewSize::Unknown; }
+bool FileChoiceList::isViewSizeOffered() const
+{
+    knowViewSize();
+    return m_viewSize != Picture::ViewSize::Unknown;
+}
 
-bool FileChoiceList::halfViews() const { return m_viewSize == Picture::ViewSize::Half; }
+bool FileChoiceList::halfViews() const
+{
+    knowViewSize();
+    return m_viewSize == Picture::ViewSize::Half;
+}
 
 void FileChoiceList::choose(int index)
 {
@@ -237,6 +307,11 @@ void FileChoiceList::setSwapEyes(bool swap)
     for (const QString &file : std::as_const(m_files)) {
         Picture::Options choice = Picture::fileChoice(file);
         if (choice.swapEyes == swap) {
+            continue;
+        }
+        // a swap is written only into a file shown as a pair (row 1316: one in a list of several is no word for a flat
+        // picture beside it); a kept swap can always be taken back
+        if (swap && (choice.view == View::Mono || !shownAsPairForWriting(file))) {
             continue;
         }
         choice.swapEyes = swap;
@@ -282,7 +357,8 @@ void FileChoiceList::save()
 {
     QStringList done;
     for (const QString &file : std::as_const(m_files)) {
-        if (!Picture::hasFileChoice(file)) {
+        // a correction goes only into a file it corrects as a pair (row 1316), see isSaveEnabled()
+        if (!saveFits(file)) {
             continue;
         }
         const Picture::SaveResult result = Picture::saveFileChoice(file);

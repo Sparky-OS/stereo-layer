@@ -196,9 +196,11 @@ private Q_SLOTS:
         QCOMPARE(kept.inputOrder, Picture::EyeOrder::RightFirst);
         QVERIFY(choice.saveEnabled());
         QVERIFY(!choice.choose(QStringLiteral("no-such-entry")));
-        // the widgets' menu shows the same mark at once: one store
+        // the widgets' menu shows the same mark at once: one store (the size of the views is found when the menu is
+        // about to be shown, row 1316)
         FileChoiceMenu menu;
         menu.setFiles({m_picture});
+        Q_EMIT menu.aboutToShow();
         QStringList checked;
         const QList<QAction *> all = menu.findChildren<QAction *>();
         for (QAction *action : all) {
@@ -452,6 +454,8 @@ private Q_SLOTS:
         QAction *half = action(choice.halfViewsText());
         QAction *full = action(choice.fullViewsText());
         QVERIFY(half && full);
+        // the menu is open from here on: what it shows is found then (row 1316)
+        Q_EMIT menu.aboutToShow();
         // no packing chosen: no size to choose
         QVERIFY(!choice.viewSizeOffered());
         QVERIFY(!half->isVisible() && !full->isVisible());
@@ -478,6 +482,131 @@ private Q_SLOTS:
         QVERIFY(!half->isVisible() && !full->isVisible());
         QVERIFY(Picture::setFileChoice(path, {}));
         QCOMPARE(Picture::fileViewSize(path), Picture::ViewSize::Unknown);
+    }
+
+    // Row 1316: the swap and the save are per file, never per list. A program that shows several files, some as pairs
+    // and some flat, and says "shown as a pair" for the list (Dolphin +stereo3d11 did) gets the swap written only into
+    // the files the layer shows as pairs: a flat drawing selected beside a real pair is never given a swap, and stays flat.
+    void aSwapOnlyForThePairs()
+    {
+        const QString pair = m_dir.filePath(QStringLiteral("list-pair.png"));
+        const QString drawing = m_dir.filePath(QStringLiteral("list-drawing.png"));
+        QVERIFY(QImage(QStringLiteral(TWOPICTURES_DIR "/samples/473y-21-bark-real-photograph-Robbie-Sproule-CC-BY-2.0-side-by-side-3840x1080.png"))
+                    .scaled(1920, 540, Qt::IgnoreAspectRatio, Qt::SmoothTransformation)
+                    .save(pair));
+        QVERIFY(QImage(QStringLiteral(TWOPICTURES_DIR "/samples/guide-drawing-01-workflow-six-steps-white.png")).save(drawing));
+        QVERIFY(Picture::setFileChoice(pair, {}) && Picture::setFileChoice(drawing, {}));
+        QVERIFY(Picture::loadPair(pair, QSize(256, 256), {}).isStereo());
+        QVERIFY(!Picture::loadPair(drawing, QSize(256, 256), {}).isStereo());
+        FileChoiceMenu menu;
+        menu.setFiles({pair, drawing});
+        menu.setShownAsPair(true);
+        QAction *swap = nullptr;
+        const QList<QAction *> all = menu.findChildren<QAction *>();
+        for (QAction *action : all) {
+            if (action->text() == FileChoice().swapText()) {
+                swap = action;
+            }
+        }
+        QVERIFY(swap && swap->isEnabled() && !swap->isChecked());
+        swap->trigger();
+        QVERIFY(Picture::fileChoice(pair).swapEyes);
+        QVERIFY2(!Picture::hasFileChoice(drawing), "the swap was written into the flat drawing");
+        QVERIFY(!Picture::loadPair(drawing, QSize(256, 256), {}).isStereo());
+        QVERIFY(!Picture::load(drawing, {}, OutputMode::Stereo).isStereo());
+        // and taken back from the same list
+        menu.setFiles({pair, drawing});
+        QVERIFY(swap->isEnabled() && swap->isChecked());
+        swap->trigger();
+        QVERIFY(!Picture::hasFileChoice(pair) && !Picture::hasFileChoice(drawing));
+    }
+
+    // The program's word per file (row 1316, Dolphin +stereo3d12): the files it shows as pairs. The swap is offered when
+    // one of them is, or when a file keeps a swap to take back, and written only into those; the save goes only into a
+    // file its correction is for: one shown as a pair by it, or a pair kept as Not 3D or one eye.
+    void aSwapOnlyForTheFilesShownAsPairs()
+    {
+        const QString pair = m_dir.filePath(QStringLiteral("named-pair.png"));
+        const QString drawing = m_dir.filePath(QStringLiteral("named-drawing.png"));
+        QVERIFY(QImage(QStringLiteral(TWOPICTURES_DIR "/samples/473y-21-bark-real-photograph-Robbie-Sproule-CC-BY-2.0-side-by-side-3840x1080.png"))
+                    .scaled(1920, 540, Qt::IgnoreAspectRatio, Qt::SmoothTransformation)
+                    .save(pair));
+        QVERIFY(QImage(QStringLiteral(TWOPICTURES_DIR "/samples/guide-drawing-01-workflow-six-steps-white.png")).save(drawing));
+        QVERIFY(Picture::setFileChoice(pair, {}) && Picture::setFileChoice(drawing, {}));
+        FileChoiceMenu menu;
+        QAction *swap = nullptr;
+        QAction *save = nullptr;
+        const QList<QAction *> all = menu.findChildren<QAction *>();
+        for (QAction *action : all) {
+            if (action->text() == FileChoice().swapText()) {
+                swap = action;
+            } else if (action->text() == FileChoice().saveText()) {
+                save = action;
+            }
+        }
+        QVERIFY(swap && save);
+        // only flat files: nothing to swap, nothing to save
+        menu.setFiles({drawing});
+        menu.setFilesShownAsPair({});
+        Q_EMIT menu.aboutToShow();
+        QVERIFY(!swap->isEnabled() && !save->isEnabled());
+        Q_EMIT menu.aboutToHide();
+        // the pair and the drawing, the pair named: the swap goes into the pair alone
+        menu.setFiles({drawing, pair});
+        menu.setFilesShownAsPair({pair});
+        QVERIFY(swap->isEnabled() && !swap->isChecked());
+        swap->trigger();
+        QVERIFY(Picture::fileChoice(pair).swapEyes);
+        QVERIFY(!Picture::hasFileChoice(drawing));
+        // the drawing kept as Not 3D: no correction of a pair to save into it; the pair's swap is saved into the pair
+        Picture::Options flat;
+        flat.view = Picture::View::Mono;
+        QVERIFY(Picture::setFileChoice(drawing, flat));
+        menu.setFiles({drawing});
+        menu.setFilesShownAsPair({});
+        Q_EMIT menu.aboutToShow();
+        QVERIFY2(!save->isEnabled(), "a save is offered for a flat drawing kept as Not 3D");
+        Q_EMIT menu.aboutToHide();
+        menu.setFiles({drawing, pair});
+        menu.setFilesShownAsPair({pair});
+        Q_EMIT menu.aboutToShow();
+        QVERIFY(save->isEnabled());
+        Q_EMIT menu.aboutToHide();
+        // a kept swap is offered back where the file is shown flat (Not 3D aside): here the drawing given a swap by hand
+        QVERIFY(Picture::setFileChoice(drawing, {}));
+        Picture::Options swapped;
+        swapped.swapEyes = true;
+        QVERIFY(Picture::setFileChoice(drawing, swapped));
+        menu.setFiles({drawing});
+        menu.setFilesShownAsPair({});
+        QVERIFY(swap->isEnabled() && swap->isChecked());
+        swap->trigger();
+        QVERIFY(!Picture::hasFileChoice(drawing));
+        QVERIFY(Picture::setFileChoice(pair, {}));
+    }
+
+    // Row 1316: nothing that needs a file decoded is found when the files are set (a file manager sets them at every
+    // change of the selection); the size of the views and the save are found when the menu is about to be shown.
+    void theMenuDecidesWhenShown()
+    {
+        Picture::Options given;
+        given.inputLayout = Picture::Layout::SideBySide;
+        QVERIFY(Picture::setFileChoice(m_picture, given));
+        FileChoiceMenu menu;
+        QAction *half = nullptr;
+        const QList<QAction *> all = menu.findChildren<QAction *>();
+        for (QAction *action : all) {
+            if (action->text() == FileChoice().halfViewsText()) {
+                half = action;
+            }
+        }
+        QVERIFY(half);
+        menu.setFiles({m_picture});
+        QVERIFY2(!half->isVisible(), "the size of the views was found when the files were set");
+        Q_EMIT menu.aboutToShow();
+        QVERIFY(half->isVisible());
+        Q_EMIT menu.aboutToHide();
+        QVERIFY(Picture::setFileChoice(m_picture, {}));
     }
 
     void thePictureShowsTheChoice()

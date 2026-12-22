@@ -21,6 +21,17 @@ struct FileChoiceMenu::Private {
     QAction *firstGroup = nullptr;
     QAction *halfViews = nullptr;
     QAction *fullViews = nullptr;
+    // between aboutToShow() and aboutToHide(): what may need the file decoded (the save, the size of the views) is found
+    // then, never at a change of the files (row 1316: a file manager sets them at every change of the selection)
+    bool showing = false;
+    void showLazy()
+    {
+        halfViews->setVisible(list->isViewSizeOffered());
+        fullViews->setVisible(list->isViewSizeOffered());
+        halfViews->setChecked(list->isViewSizeOffered() && list->halfViews());
+        fullViews->setChecked(list->isViewSizeOffered() && !list->halfViews());
+        save->setEnabled(list->isSaveEnabled());
+    }
 };
 
 FileChoiceMenu::FileChoiceMenu(QWidget *parent)
@@ -107,13 +118,23 @@ FileChoiceMenu::FileChoiceMenu(QWidget *parent)
             action->setChecked(d->list->isChosen(index));
             action->setText(d->list->text(index));
         }
-        d->halfViews->setVisible(d->list->isViewSizeOffered());
-        d->fullViews->setVisible(d->list->isViewSizeOffered());
-        d->halfViews->setChecked(d->list->isViewSizeOffered() && d->list->halfViews());
-        d->fullViews->setChecked(d->list->isViewSizeOffered() && !d->list->halfViews());
         d->swap->setEnabled(d->list->isSwapEnabled());
         d->swap->setChecked(d->list->swapEyes());
-        d->save->setEnabled(d->list->isSaveEnabled());
+        if (d->showing) {
+            d->showLazy();
+        } else {
+            // not known until the menu is shown
+            d->halfViews->setVisible(false);
+            d->fullViews->setVisible(false);
+            d->save->setEnabled(false);
+        }
+    });
+    connect(this, &QMenu::aboutToShow, this, [this] {
+        d->showing = true;
+        d->showLazy();
+    });
+    connect(this, &QMenu::aboutToHide, this, [this] {
+        d->showing = false;
     });
     setFiles({});
 }
@@ -129,6 +150,8 @@ FileChoiceMenu::Content FileChoiceMenu::content() const { return d->list->video(
 void FileChoiceMenu::setContent(Content content) { d->list->setVideo(content == Content::Video); }
 
 void FileChoiceMenu::setShownAsPair(bool pair) { d->list->setShownAsPair(pair); }
+
+void FileChoiceMenu::setFilesShownAsPair(const QStringList &paths) { d->list->setPairFiles(paths); }
 
 void FileChoiceMenu::setShownAsOneView(const QList<Picture::Layout> &layouts) { d->list->setShownAsOneView(layouts); }
 

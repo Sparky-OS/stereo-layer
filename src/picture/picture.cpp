@@ -2,6 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Daniel Campos Ramos <Capitain_Jack@yahoo.com>
 
 #include "picture.h"
+#include "heifsize_p.h"
 #include "jxlmark_p.h"
 #include "mark_p.h"
 #include "panorama_p.h"
@@ -133,6 +134,96 @@ QString jxlFileLayout(const QString &path, const QSize &presented)
         qCDebug(qLcPicture).noquote() << path << "is shown as authored:" << reason;
     }
     return word;
+}
+
+// Where a JPEG's first scan (SOS) or a PNG's first IDAT chunk starts, walked by the lengths the segments and chunks carry
+// (ITU-T T.81 B.1.1.4: a marker segment's length follows its marker; PNG third edition 5.3: every chunk starts with its
+// length): every mark a JPEG keeps in its marker segments (JPS's APP3, MPO's APP2, XMP in APP1) and a PNG keeps before
+// its picture data (sTER, PNG Extensions 1.4.0 3.6) lies before that offset, wherever the writer put it among the other
+// segments and chunks (PNG third edition 14.3.2: a decoder assumes nothing of an ancillary chunk's place beyond its
+// ordering rule). The device's position is kept. -1 for another format.
+qint64 pictureDataOffset(QIODevice &file)
+{
+    const qint64 kept = file.pos();
+    const qint64 size = file.size();
+    const auto at = [&file](qint64 offset, int count) {
+        return file.seek(offset) ? file.read(count) : QByteArray();
+    };
+    qint64 offset = -1;
+    const QByteArray start = at(0, 8);
+    if (start.startsWith(QByteArray::fromHex("ffd8"))) {
+        offset = 2;
+        while (offset + 4 <= size) {
+            const QByteArray marker = at(offset, 4);
+            if (marker.size() < 2 || uchar(marker[0]) != 0xff) {
+                break;
+            }
+            const uchar code = uchar(marker[1]);
+            if (code == 0xff) {
+                // a fill byte before a marker (T.81 B.1.1.2)
+                ++offset;
+                continue;
+            }
+            if (code == 0xda || code == 0xd9) {
+                break;
+            }
+            if (code == 0x01 || (code >= 0xd0 && code <= 0xd7)) {
+                // TEM and RSTn stand alone, with no length
+                offset += 2;
+                continue;
+            }
+            if (marker.size() < 4) {
+                break;
+            }
+            const auto length = qFromBigEndian<quint16>(marker.constData() + 2);
+            if (length < 2) {
+                break;
+            }
+            offset += 2 + length;
+        }
+    } else if (start == QByteArray("\x89PNG\r\n\x1a\n", 8)) {
+        offset = 8;
+        while (offset + 8 <= size) {
+            const QByteArray chunk = at(offset, 8);
+            if (chunk.size() < 8) {
+                break;
+            }
+            const QByteArray type = chunk.mid(4, 4);
+            if (type == "IDAT" || type == "IEND") {
+                break;
+            }
+            offset += 12 + qint64(qFromBigEndian<quint32>(chunk.constData()));
+        }
+    }
+    file.seek(kept);
+    return offset < 0 ? -1 : std::min(offset, size);
+}
+
+// The bytes a file's marks are read from (hasJpsDescriptor(), hasStereoMpfIndex(), pngStereoChunk(), the panorama's XMP,
+// an SVG's root): a JPEG's marker segments up to its first scan, all of them however long (every JPEG mark is a marker
+// segment: JPS's APP3, MPO's APP2, XMP's APP1); a PNG's chunks up to its picture data, all of them, and its first MiB
+// (a text chunk may follow the picture data); another format's first MiB. Row 1316: a mark is never looked for in a fixed
+// number of bytes. The device's position is kept.
+QByteArray markHeader(QFile &file)
+{
+    const qint64 kept = file.pos();
+    const qint64 end = pictureDataOffset(file);
+    const bool jpeg = end >= 0 && file.seek(0) && file.peek(2) == QByteArray::fromHex("ffd8");
+    QByteArray header = file.seek(0) ? file.read(jpeg ? end : std::max<qint64>(end, 1024 * 1024)) : QByteArray();
+    file.seek(kept);
+    return header;
+}
+
+// A caller's header (a viewer's first MiB of the file it decoded) completed from the file at path, where it ends before
+// the file's picture data and is the file's own start.
+QByteArray completedHeader(const QByteArray &header, const QString &path)
+{
+    QFile file(path);
+    if (path.isEmpty() || !file.open(QIODevice::ReadOnly)) {
+        return header;
+    }
+    const QByteArray own = markHeader(file);
+    return own.size() > header.size() && own.startsWith(header.left(4096)) ? own : header;
 }
 
 QSize presentedSize(const QImageReader &reader)
@@ -324,7 +415,12 @@ QSize secondReadSize(const QSize &size, const QSize &fit)
 }
 
 // A PNG's sTER chunk (PNG Extensions 1.4.0, 3.6: "If present, the sTER chunk must appear before the first IDAT chunk"),
-// found in the bytes at hand by walking the chunks, where Qt's reader gives the mark only with the decoded picture.
+// found in the bytes at hand by walking the chunks: one byte, mode 0 (cross-fuse) or 1 (diverging-fuse), its CRC right
+// (PNG third edition 5.3). A chunk with another length or mode, or a wrong CRC, is no mark, as the edition's Qt reader
+// takes it (PNG third edition 13.2: "An unexpected value in an ancillary chunk can be handled by ignoring the whole chunk
+// as though it were an unknown chunk type"; measured: Qt gives no Stereo3DLayout text for mode 7, an empty chunk or a
+// wrong CRC), so this walk and load() never disagree about a file. The edition's Qt reader gives a valid one as the text
+// Stereo3DLayout wherever it stands before IDAT, so with it this walk decides nothing (row 1316).
 bool pngStereoChunk(const QByteArray &header)
 {
     if (!header.startsWith(QByteArray("\x89PNG\r\n\x1a\n", 8))) {
@@ -333,7 +429,12 @@ bool pngStereoChunk(const QByteArray &header)
     for (qint64 at = 8; at + 8 <= header.size();) {
         const QByteArray type = header.mid(at + 4, 4);
         if (type == "sTER") {
-            return true;
+            const quint32 length = qFromBigEndian<quint32>(header.constData() + at);
+            if (length != 1 || at + 13 > header.size() || (header.at(at + 8) != 0 && header.at(at + 8) != 1)) {
+                return false;
+            }
+            const quint32 crc = quint32(crc32(0, reinterpret_cast<const Bytef *>(header.constData() + at + 4), 5));
+            return crc == qFromBigEndian<quint32>(header.constData() + at + 9);
         }
         if (type == "IDAT" || type == "IEND") {
             return false;
@@ -604,15 +705,34 @@ Picture Picture::load(const QString &path, const Options &fileOptions, OutputMod
 
 Picture Picture::load(const QString &path, const Options &fileOptions, const DepthOptions &depthOptions, DepthPicture depthPicture, OutputMode output)
 {
+    return load(path, fileOptions, depthOptions, depthPicture, output, nullptr);
+}
+
+Picture Picture::load(const QString &path, const Options &fileOptions, OutputMode output, QString *problem)
+{
+    return load(path, fileOptions, DepthOptions(), DepthPicture::Shown, output, problem);
+}
+
+Picture Picture::load(const QString &path, const Options &fileOptions, const DepthOptions &depthOptions, DepthPicture depthPicture, OutputMode output,
+    QString *problem)
+{
+    if (problem) {
+        problem->clear();
+    }
     // the person's choice for this file, from the per-file store, with the caller's own
     bool overMark = false;
     FileFacts facts;
     const Options options = withFileChoice(path, fileOptions, &overMark, &facts);
     QFile file(path);
     if (!file.open(QIODevice::ReadOnly)) {
+        const QString why = QStringLiteral("%1 could not be opened: %2").arg(path, file.errorString());
+        qCWarning(qLcPicture).noquote() << why;
+        if (problem) {
+            *problem = why;
+        }
         return {};
     }
-    const QByteArray header = file.peek(1024 * 1024);
+    const QByteArray header = markHeader(file);
     const QByteArray extension = QFileInfo(path).suffix().toLatin1().toLower();
     QImageReader reader(&file,
         extension == "mpo"             ? extension
@@ -622,46 +742,46 @@ Picture Picture::load(const QString &path, const Options &fileOptions, const Dep
     QString metadata = reader.text(QStringLiteral("Stereo3DLayout"));
     const QByteArray detectedFormat = reader.format();
     const QByteArray format = extension == "jps" || extension == "mpo" || extension == "pns" ? extension : detectedFormat;
-    // A JPEG XL reader keeps the orientation for the caller (KImageFormats' jxl.cpp). A marked one gives its views from
-    // the picture as presented (ISO/IEC 18181-1:2024 D.3.2); an unmarked one is judged as a turned JPEG is, as stored,
-    // as Gwenview's own reader and loadPair() judge it (row 1316), and a flat one is handed over turned as it is shown.
-    QImageIOHandler::Transformations turn = QImageIOHandler::TransformationNone;
+    // A JPEG XL reader keeps the orientation for the caller (KImageFormats' jxl.cpp): a marked one gives its views from
+    // the picture as presented (ISO/IEC 18181-1:2024 D.3.2). An unmarked picture of any format is judged as it is shown,
+    // after the file's own orientation (row 1318): decoded as stored and turned by it (turnedAsShown()), so a mark a
+    // reader gives only with the picture is read first and a marked file is read as before. A HEIF's reader keeps
+    // the orientation for the caller too; an AVIF's hands over the picture already turned (no transformation left to apply).
     if (detectedFormat == "jxl") {
         if (metadata.isEmpty()) {
             metadata = jxlFileLayout(path, presentedSize(reader));
         }
         reader.setAutoTransform(!metadata.isEmpty());
-        if (metadata.isEmpty()) {
-            turn = reader.transformation();
-        }
     }
+    const QImageIOHandler::Transformations turn = reader.autoTransform() ? QImageIOHandler::TransformationNone : reader.transformation();
     const int imageCount = reader.imageCount();
     QImage image = reader.read();
     if (image.isNull()) {
-        // Not decoded whole (Qt's allocation limit, a damaged file): an unmarked picture in the shape of a pair is read
-        // again, scaled by the format's handler where it can be, and its halves are compared from that (row 1316), as
-        // loadPair() does; the log names the file's own size and the second decode.
+        // Not decoded whole (Qt's allocation limit, a damaged file): no picture, as before row 1316, and the person's
+        // program is told why (a reduced decode handed over as the picture would be a silent substitute; loadPair(),
+        // which is asked for a small picture, reads one).
         const QSize size = reader.size();
-        const Decision asked = decide(metadata, format, header, hasSecondImage(imageCount, format, metadata), options, overMark, facts.kept);
-        if (asked.pixels && asked.halves && !asked.panorama && size.isValid() && pairByShape(size)) {
-            facts.notWhole = reader.errorString();
-            facts.frame = size;
-            file.seek(0);
-            reader.setDevice(&file);
-            if (reader.supportsOption(QImageIOHandler::ScaledSize)) {
-                reader.setScaledSize(secondReadSize(size, {}));
-            }
-            image = reader.read();
-            if (image.isNull()) {
-                qCDebug(qLcPicture).noquote() << "unmarked picture" << size << "could not be decoded:" << facts.notWhole
-                                              << "; read again:" << reader.errorString();
-            }
+        QString why = QStringLiteral("%1 could not be decoded: %2").arg(path, reader.errorString());
+        if (size.isValid()) {
+            why += QStringLiteral(" (the picture is %1x%2 pixels; the allocation limit of Qt's image readers in this program is %3 MB)")
+                       .arg(size.width())
+                       .arg(size.height())
+                       .arg(QImageReader::allocationLimit());
         }
+        qCWarning(qLcPicture).noquote() << why;
+        if (problem) {
+            *problem = why;
+        }
+        return {};
     }
-    const QImage shown = image;
     if (metadata.isEmpty()) {
         metadata = image.text(QStringLiteral("Stereo3DLayout"));
     }
+    if (turn != QImageIOHandler::TransformationNone && metadata.isEmpty() && format != "jps" && format != "mpo" && format != "pns"
+        && !hasSecondImage(imageCount, format, metadata)) {
+        image = turnedAsShown(image, turn);
+    }
+    const QImage shown = image;
     QImage second;
     const bool indexed = metadata.startsWith(QLatin1String("multiView")) && !reader.text(QStringLiteral("Stereo3DViewIndices")).isEmpty()
         && options.view != View::Mono;
@@ -687,11 +807,11 @@ Picture Picture::load(const QString &path, const Options &fileOptions, const Dep
     if (indexed && options.view == View::Stereo) {
         result.original = shown;
     }
-    if (turn != QImageIOHandler::TransformationNone && !result.isStereo()) {
-        result.original = turnedAsShown(result.original, turn);
-    }
     return result;
 }
+
+Picture loadPairWith(const QString &path, const QSize &bound, const Picture::Options &fileOptions, const Picture::DepthOptions &depthOptions,
+    Picture::DepthPicture depthPicture, bool viewAside);
 
 Picture Picture::loadPair(const QString &path, const QSize &bound, const Options &fileOptions)
 {
@@ -701,14 +821,35 @@ Picture Picture::loadPair(const QString &path, const QSize &bound, const Options
 Picture Picture::loadPair(
     const QString &path, const QSize &bound, const Options &fileOptions, const DepthOptions &depthOptions, DepthPicture depthPicture)
 {
+    return loadPairWith(path, bound, fileOptions, depthOptions, depthPicture, false);
+}
+
+bool pairLeavingViewAside(const QString &path)
+{
+    return loadPairWith(path, QSize(256, 256), {}, {}, Picture::DepthPicture::Shown, true).isStereo();
+}
+
+// loadPair(); viewAside leaves the person's view of the file aside (Not 3D, one eye): the file as its marks, the person's
+// packing and swap, its shape and its halves show it.
+Picture loadPairWith(const QString &path, const QSize &bound, const Picture::Options &fileOptions, const Picture::DepthOptions &depthOptions,
+    Picture::DepthPicture depthPicture, bool viewAside)
+{
+    using Options = Picture::Options;
+    using View = Picture::View;
+    using Layout = Picture::Layout;
+    using DepthPicture = Picture::DepthPicture;
     bool overMark = false;
     FileFacts facts;
-    const Options options = withFileChoice(path, fileOptions, &overMark, &facts);
+    Options options = withFileChoice(path, fileOptions, &overMark, &facts);
+    if (viewAside) {
+        options.view = View::Stereo;
+        facts.kept = options.swapEyes;
+    }
     QFile file(path);
     if (bound.isEmpty() || options.view == View::Mono || !file.open(QIODevice::ReadOnly)) {
         return {};
     }
-    const QByteArray header = file.peek(1024 * 1024);
+    const QByteArray header = markHeader(file);
     const QByteArray extension = QFileInfo(path).suffix().toLatin1().toLower();
     QImageReader reader(&file,
         extension == "mpo"             ? extension
@@ -717,18 +858,20 @@ Picture Picture::loadPair(
                                        : QByteArray());
     QString metadata = reader.text(QStringLiteral("Stereo3DLayout"));
     const QByteArray format = extension == "jps" || extension == "mpo" || extension == "pns" ? extension : reader.format();
-    // a marked JPEG XL gives its views from the picture as presented; an unmarked one is judged as stored, as a turned JPEG
-    // is and as load() and Gwenview judge it (row 1316)
+    // a marked JPEG XL gives its views from the picture as presented; an unmarked picture of any format is judged as it is
+    // shown, after the file's own orientation, as load() and Gwenview judge it (row 1318): its shape as shown, and the
+    // picture decoded as stored and turned (turnedAsShown())
     if (format == "jxl") {
         if (metadata.isEmpty()) {
             metadata = jxlFileLayout(path, presentedSize(reader));
         }
         reader.setAutoTransform(!metadata.isEmpty());
     }
+    const QImageIOHandler::Transformations turn = reader.autoTransform() ? QImageIOHandler::TransformationNone : reader.transformation();
     const int imageCount = reader.imageCount();
     const bool multiView = hasSecondImage(imageCount, format, metadata);
-    const QSize size = format == "jxl" && !metadata.isEmpty() ? presentedSize(reader) : reader.size();
     const Decision decision = decide(metadata, format, header, multiView, options, overMark, facts.kept);
+    const QSize size = (format == "jxl" && !metadata.isEmpty()) || decision.pixels ? presentedSize(reader) : reader.size();
     if (decision.pixels ? decision.panorama || (size.isValid() && !pairByShape(size)) : decision.packing == Layout::None) {
         if (decision.pixels) {
             logShape(size, false, decision.panorama);
@@ -752,7 +895,8 @@ Picture Picture::loadPair(
         }
         return reader.read();
     };
-    QImage image = read(size);
+    // the handler scales the picture as stored: a turned picture is asked for its stored size
+    QImage image = read(turn != QImageIOHandler::TransformationNone ? reader.size() : size);
     if (image.isNull() && decision.halves) {
         // The whole picture could not be decoded for its halves (Qt's allocation limit, a damaged file): it is read again,
         // scaled by the format's handler where it can be (secondReadSize(): as large as the thumbnail needs, its halves at
@@ -762,17 +906,23 @@ Picture Picture::loadPair(
         file.seek(0);
         reader.setDevice(&file);
         if (size.isValid() && reader.supportsOption(QImageIOHandler::ScaledSize)) {
-            reader.setScaledSize(secondReadSize(size, limit));
+            // the handler scales the picture as stored, before any turn (QImageReader::read()); the size is the shown one's
+            const QSize scaled = secondReadSize(size, limit);
+            reader.setScaledSize(turn.testFlag(QImageIOHandler::TransformationRotate90) ? scaled.transposed() : scaled);
         }
         image = reader.read();
     }
     if (image.isNull() && decision.pixels) {
         qCDebug(qLcPicture).noquote() << "unmarked picture" << size << "could not be decoded:" << reader.errorString();
     }
-    const QImage shown = image;
     if (metadata.isEmpty()) {
         metadata = image.text(QStringLiteral("Stereo3DLayout"));
     }
+    if (turn != QImageIOHandler::TransformationNone && !image.isNull() && metadata.isEmpty() && format != "jps" && format != "mpo"
+        && format != "pns" && !multiView) {
+        image = turnedAsShown(image, turn);
+    }
+    const QImage shown = image;
     QImage second;
     const bool indexed = metadata.startsWith(QLatin1String("multiView")) && !reader.text(QStringLiteral("Stereo3DViewIndices")).isEmpty();
     if (indexed) {
@@ -791,8 +941,9 @@ Picture Picture::loadPair(
     if (metadata == QLatin1String("depthSeparate") && depthPicture == DepthPicture::Original && imageCount >= 3 && reader.jumpToImage(2)) {
         original = read(reader.size());
     }
-    // the guess of a packing without a size goes by the frame as stored, not by the smaller decode
-    facts.frame = size;
+    // the guess of a packing without a size goes by the file's own frame (as shown, for an unmarked picture), not by the
+    // smaller decode
+    facts.frame = turn != QImageIOHandler::TransformationNone ? presentedSize(reader) : size;
     Picture result = fromImagesComparing(image, second, metadata, format, header, options, OutputMode::Unknown, depthOptions, original, overMark, facts);
     if (indexed && options.view == View::Stereo) {
         result.original = shown;
@@ -983,7 +1134,10 @@ Picture Picture::fromReader(const QString &path, QImageReader &reader, const QIm
     bool overMark = false;
     FileFacts facts;
     const Options options = withFileChoice(path, fileOptions, &overMark, &facts);
-    return readerPicture(reader, primary, metadata, format, header, options, output, overMark, facts);
+    // the marks from all of the file's header, where the viewer read a part of it, and a JPEG XL's from all its boxes, as
+    // load() reads them (row 1316: a box may come after the codestream)
+    const QString mark = metadata.isEmpty() && format == "jxl" ? jxlFileLayout(path, presentedSize(reader)) : metadata;
+    return readerPicture(reader, primary, mark, format, completedHeader(header, path), options, output, overMark, facts);
 }
 
 Picture Picture::fromImages(const QString &path, const QImage &image, const QImage &second, const QString &metadata, const QByteArray &format,
@@ -1003,6 +1157,13 @@ Picture readerPicture(QImageReader &reader, const QImage &primary, const QString
 {
     QImage first = primary;
     QImage second;
+    // An unmarked picture is judged as it is shown (row 1318): a viewer's reader that kept the stored orientation (Qt's
+    // default) hands over the picture as stored, which is turned here by the file's own orientation, as load() turns it.
+    const bool multiView = hasSecondImage(reader.imageCount(), format, metadata);
+    if (!reader.autoTransform() && metadata.isEmpty() && format != "jps" && format != "mpo" && format != "pns" && !multiView
+        && !(format == "png" && pngStereoChunk(header)) && !(format == "jxl" && readJxlMark(header).state != JxlMark::State::Absent)) {
+        first = turnedAsShown(primary, reader.transformation());
+    }
     const bool indexed = metadata.startsWith(QLatin1String("multiView")) && !reader.text(QStringLiteral("Stereo3DViewIndices")).isEmpty()
         && options.view != View::Mono;
     if (indexed) {
@@ -1016,7 +1177,7 @@ Picture readerPicture(QImageReader &reader, const QImage &primary, const QString
         if (reader.jumpToImage(indices->second)) {
             second = reader.read();
         }
-    } else if (hasSecondImage(reader.imageCount(), format, metadata) && reader.jumpToImage(1)) {
+    } else if (multiView && reader.jumpToImage(1)) {
         second = reader.read();
     }
     Picture result = fromImagesComparing(first, second, metadata, format, header, options, output, {}, {}, overMark, facts);
@@ -1325,8 +1486,8 @@ Picture::ViewSize viewSizeFor(const QString &path, const Picture::Options &optio
     if (!file.open(QIODevice::ReadOnly)) {
         return Picture::ViewSize::Unknown;
     }
-    // the file as load() reads it: its reader, its mark, its format and its frame
-    const QByteArray header = file.peek(1024 * 1024);
+    // the file as load() reads it: its reader, its mark, its format and its frame as shown (row 1318)
+    const QByteArray header = markHeader(file);
     const QByteArray extension = QFileInfo(path).suffix().toLatin1().toLower();
     QImageReader reader(&file,
         extension == "mpo"             ? extension
@@ -1336,23 +1497,23 @@ Picture::ViewSize viewSizeFor(const QString &path, const Picture::Options &optio
     QString metadata = reader.text(QStringLiteral("Stereo3DLayout"));
     const QByteArray detectedFormat = reader.format();
     const QByteArray format = extension == "jps" || extension == "mpo" || extension == "pns" ? extension : detectedFormat;
-    // an unmarked JPEG XL is shown as stored, as load() shows it (row 1316)
-    if (detectedFormat == "jxl") {
-        if (metadata.isEmpty()) {
-            metadata = jxlFileLayout(path, presentedSize(reader));
-        }
-        reader.setAutoTransform(!metadata.isEmpty());
+    if (detectedFormat == "jxl" && metadata.isEmpty()) {
+        metadata = jxlFileLayout(path, presentedSize(reader));
     }
     const int imageCount = reader.imageCount();
-    QSize size = detectedFormat == "jxl" && !metadata.isEmpty() ? presentedSize(reader) : reader.size();
-    if (metadata.isEmpty()) {
-        // a reader that gives the mark only with the picture (PNG's sTER through Qt's reader)
+    const QSize size = presentedSize(reader);
+    if (metadata.isEmpty() && detectedFormat == "png") {
+        // a PNG's sTER, from its chunks (Qt's reader gives it only with the picture): no decode
+        if (pngStereoChunk(header)) {
+            return Picture::ViewSize::Unknown;
+        }
+    } else if (metadata.isEmpty() && detectedFormat != "jpeg") {
+        // another reader that may give the mark only with the picture (a JPEG's marks are in its header: JPS, MPF)
         const QImage image = reader.read();
         if (image.isNull()) {
             return Picture::ViewSize::Unknown;
         }
         metadata = image.text(QStringLiteral("Stereo3DLayout"));
-        size = image.size();
     }
     const Decision decision = decide(metadata, format, header, hasSecondImage(imageCount, format, metadata), options, true);
     if (!decision.unmarked || !size.isValid()) {
@@ -1375,35 +1536,34 @@ bool Picture::unmarkedInPairShape(const QString &path)
     if (!file.open(QIODevice::ReadOnly)) {
         return false;
     }
-    // the size as stored first, which settles most pictures (a photograph's shape is no pair's) before anything else is read
-    QSize size;
-    {
-        QImageReader plain(&file);
-        size = plain.size();
+    // the size as shown first (after the file's own orientation, row 1318), which settles most pictures (a photograph's
+    // shape is no pair's) before anything else is read; a HEIF's from its boxes, since its reader decodes to say it
+    if (const QSize boxed = heifShownSize(file); boxed.isValid() && !pairByShape(boxed)) {
+        return false;
     }
+    QImageReader plain(&file);
+    const QSize size = presentedSize(plain);
     if (!size.isValid() || !pairByShape(size)) {
         return false;
     }
-    // then the file as load() reads it: its reader, its mark (a PNG's sTER from its chunks, a JPEG XL's from its boxes),
-    // its format and a second picture, with no choice of the person's: the question is what the file says of itself
-    file.seek(0);
-    const QByteArray header = file.peek(1024 * 1024);
+    // then the file as load() reads it: its reader, its mark (a PNG's sTER from all its chunks before the picture data, a
+    // JPEG XL's from its boxes), its format and a second picture, with no choice of the person's: the question is what
+    // the file says of itself
+    const QByteArray header = markHeader(file);
     const QByteArray extension = QFileInfo(path).suffix().toLatin1().toLower();
-    QImageReader reader(&file,
-        extension == "mpo"             ? extension
-            : hasJpsDescriptor(header) ? QByteArray("jps")
-            : extension == "jps"       ? extension
-                                       : QByteArray());
-    QString metadata = reader.text(QStringLiteral("Stereo3DLayout"));
-    const QByteArray detectedFormat = reader.format();
-    const QByteArray format = extension == "jps" || extension == "mpo" || extension == "pns" ? extension : detectedFormat;
+    if (extension == "mpo" || extension == "jps" || hasJpsDescriptor(header)) {
+        return false;
+    }
+    QString metadata = plain.text(QStringLiteral("Stereo3DLayout"));
+    const QByteArray detectedFormat = plain.format();
+    const QByteArray format = extension == "pns" ? extension : detectedFormat;
     if (metadata.isEmpty() && detectedFormat == "jxl") {
-        metadata = jxlFileLayout(path, presentedSize(reader));
+        metadata = jxlFileLayout(path, presentedSize(plain));
     }
     if (metadata.isEmpty() && detectedFormat == "png" && pngStereoChunk(header)) {
         return false;
     }
-    const Decision decision = decide(metadata, format, header, hasSecondImage(reader.imageCount(), format, metadata), {});
+    const Decision decision = decide(metadata, format, header, hasSecondImage(plain.imageCount(), format, metadata), {});
     return decision.unmarked && decision.pixels && !decision.panorama;
 }
 
