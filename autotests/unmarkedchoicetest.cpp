@@ -26,6 +26,7 @@
 #include <QTemporaryDir>
 #include <QTest>
 #include <QTransform>
+#include <algorithm>
 
 #include <zlib.h>
 
@@ -127,6 +128,73 @@ QString eitherWay(const QSize &size)
 {
     return (size.isValid() ? QStringLiteral("The picture, %1 by %2 pixels, could not be read: ").arg(size.width()).arg(size.height()) : QStringLiteral("The picture could not be read: "))
         + QStringLiteral("it may be larger than this program can read, or the file may be damaged. If a picture editor opens the file, save a smaller copy there and use the copy.");
+}
+
+// A good picture whose reader says another size than it takes, or none (row 1366): the kind by the file's name
+bool writeSizeSaidOtherwise(const QString &path, const QSize &size)
+{
+    const QString name = QFileInfo(path).fileName(), stored = QStringLiteral(UNSETTLED_DIR "/") + name;
+    if (QFile::exists(stored)) {
+        return (!QFile::exists(path) || QFile::remove(path)) && QFile::copy(stored, path) && QFile::setPermissions(path, QFile::ReadOwner | QFile::WriteOwner);
+    }
+    QImage picture(size, QImage::Format_RGB32);
+    for (int y = 0; y < size.height(); ++y) {
+        for (int x = 0; x < size.width(); ++x) {
+            picture.setPixel(x, y, qRgb(x % 256, y % 256, (x * 7 + y * 13) % 256));
+        }
+    }
+    const auto le = [](quint32 value, int count) {
+        QByteArray bytes;
+        for (int k = 0; k < count; ++k) {
+            bytes += char(value >> (8 * k));
+        }
+        return bytes;
+    };
+    const auto be = [&le](quint32 value) {
+        QByteArray bytes = le(value, 4);
+        std::reverse(bytes.begin(), bytes.end());
+        return bytes;
+    };
+    const QString suffix = QFileInfo(path).suffix();
+    QByteArray bytes;
+    if (suffix == QLatin1String("gif")) { // the tests' other GIF, its screen without a size and its frame of this one
+        QFile gif(QStringLiteral(UNSETTLED_DIR "/picture.gif"));
+        if (!gif.open(QIODevice::ReadOnly)) {
+            return false;
+        }
+        bytes = gif.readAll();
+        const qsizetype frame = 6 + 7 + 3 * 256;
+        if (bytes.size() < frame + 10 || bytes[frame] != ',') {
+            return false;
+        }
+        bytes.replace(6, 4, le(0, 4)).replace(frame + 5, 4, QByteArray(le(size.width(), 2) + le(size.height(), 2)));
+    } else {
+        const bool icon = suffix == QLatin1String("ico") || suffix == QLatin1String("cur"), apart = suffix == QLatin1String("jp2") || suffix == QLatin1String("j2k");
+        QBuffer buffer(&bytes);
+        if (!picture.save(&buffer, icon ? "png" : apart ? qPrintable(suffix) : suffix == QLatin1String("webp") ? "webp" : "xbm")) {
+            return false;
+        }
+        buffer.close();
+        if (icon) { // one entry, of 256x256, the most a directory can say, and 32 bits, the PNG after it
+            bytes.prepend(le(0, 2) + le(suffix == QLatin1String("ico") ? 1 : 2, 2) + le(1, 2) + le(0, 4) + le(1, 2) + le(32, 2) + le(quint32(bytes.size()), 4) + le(22, 4));
+        } else if (apart) { // SIZ (ISO/IEC 15444-1, A.5.1): the grid twice as fine, XRsiz and YRsiz 2 for every component
+            const qsizetype siz = bytes.indexOf("\xff\x4f\xff\x51") + 4;
+            const QByteArray grid = be(size.width() * 2) + be(size.height() * 2);
+            if (siz < 4 || bytes.mid(siz + 4, 8) != be(size.width()) + be(size.height())) {
+                return false;
+            }
+            bytes.replace(siz + 4, 32, QByteArray(grid + be(0) + be(0) + grid + be(0) + be(0)));
+            for (int component = 0; component < uchar(bytes[siz + 37]); ++component) {
+                bytes[siz + 38 + 3 * component + 1] = bytes[siz + 38 + 3 * component + 2] = 2;
+            }
+            const qsizetype ihdr = bytes.indexOf("ihdr");
+            if (ihdr > 0) {
+                bytes.replace(ihdr + 4, 8, QByteArray(be(size.height() * 2) + be(size.width() * 2)));
+            }
+        }
+    }
+    QFile file(path);
+    return file.open(QIODevice::WriteOnly) && file.write(bytes) == bytes.size();
 }
 
 // the orientations that turn a picture a quarter (EXIF and JPEG XL 5 to 8) as Qt's readers name them (Qt's JPEG reader:
@@ -691,6 +759,8 @@ private Q_SLOTS:
         QImageReader::setAllocationLimit(1);
         QVERIFY(Picture::load(path, {}, OutputMode::Stereo, &problem).original.isNull());
         QCOMPARE(problem, eitherWay(size));
+        // the log's line says that the count is a least and no most
+        QVERIFY2(!messages.isEmpty() && messages.last().contains(QStringLiteral(" pixels, counted at 32 bits a pixel or more; ")), qPrintable(messages.join(QLatin1Char('\n'))));
         QVERIFY(QFile::resize(path, QFileInfo(path).size() * 6 / 10));
         QVERIFY(Picture::load(path, {}, OutputMode::Stereo, &problem).original.isNull());
         QCOMPARE(problem, eitherWay(name.endsWith(QStringLiteral(".avif")) ? QSize() : size)); // its reader parses the whole file before it says a size
@@ -717,7 +787,8 @@ private Q_SLOTS:
     }
 
     // A GIF, a JPS and an MPO hold 8 bits a sample and no more, whatever their reader leaves unsaid: a damaged one that fits
-    // is told as damaged alone
+    // is told as damaged alone. A JPS and an MPO lose their quantization tables (each DQT marker becomes a comment): their
+    // reader still says a size then, and none of a copy cut before its data, while a copy cut in its data is read as far as it goes
     void eightBitsByTheFormat_data()
     {
         QTest::addColumn<QByteArray>("format");
@@ -740,12 +811,19 @@ private Q_SLOTS:
         QImageReader::setAllocationLimit(1);
         QString problem;
         QVERIFY2(!Picture::load(path, {}, OutputMode::Stereo, &problem).original.isNull(), qPrintable(problem));
-        // cut where the picture's own data begins: a GIF and a JPEG with some of it are read as far as they go
-        QFile file(path);
-        QVERIFY(file.open(QIODevice::ReadOnly));
-        const qint64 data = format == "gif" ? 6 + 7 + 3 * 256 : file.readAll().indexOf("\xff\xda");
-        file.close();
-        QVERIFY(data > 0 && QFile::resize(path, data));
+        if (format == "gif") { // cut where the picture's own data begins
+            QVERIFY(QFile::resize(path, 6 + 7 + 3 * 256));
+        } else {
+            QFile file(path);
+            QVERIFY(file.open(QIODevice::ReadWrite));
+            QByteArray bytes = file.readAll();
+            const QSize said = QImageReader(path).size();
+            QVERIFY(said.isValid() && bytes.contains("\xff\xdb"));
+            bytes.replace("\xff\xdb", "\xff\xfe");
+            QVERIFY(file.seek(0) && file.write(bytes) == bytes.size());
+            file.close();
+            QCOMPARE(QImageReader(path).size(), said);
+        }
         QVERIFY(Picture::load(path, {}, OutputMode::Stereo, &problem).original.isNull());
         QVERIFY2(problem.startsWith(QStringLiteral("The picture could not be read: ")) && problem.endsWith(QStringLiteral(" The file may be damaged.")), qPrintable(problem));
     }
@@ -777,13 +855,95 @@ private Q_SLOTS:
         QVERIFY2(problem.endsWith(QStringLiteral(" The file may be damaged.")), qPrintable(problem));
     }
 
-    // A HEIC and a JPEG 2000 cut within the boxes that say their size: nobody says it, so neither cause is named alone (row
-    // 1316, continuation 11)
+    // The size a reader says is not always the one it takes (row 1366): an animated WebP over the limit has none said, an ICO and
+    // a CUR say the entry of their directory and take the PNG in it whole, a GIF says its first frame and takes its screen, an XBM
+    // is known by a decode alone, and the grid of a JPEG 2000 may be finer than its samples. A good one is told by the size taken,
+    // or either way where the file does not say it in its first bytes; one damaged that fits is not told as too large, and with no
+    // limit set never either way.
+    void sizeSaidIsNotTheOneTaken_data()
+    {
+        QTest::addColumn<QString>("name");
+        QTest::addColumn<QSize>("size");
+        QTest::addColumn<int>("small"); // the limits in MB, the good file is refused at one and read at the other
+        QTest::addColumn<int>("enough");
+        QTest::addColumn<bool>("said"); // by the size
+        QTest::addColumn<int>("rest"); // what the damaged copy keeps, in bytes, 0: half
+        QTest::addColumn<bool>("either"); // told of the damaged copy
+        QTest::newRow("WebP, animated, by Pillow") << QStringLiteral("webp-animated-pillow.webp") << QSize(640, 512) << 1 << 2 << true << 0 << false;
+        QTest::newRow("WebP, animated, by ImageMagick") << QStringLiteral("webp-animated-imagemagick.webp") << QSize(640, 512) << 1 << 2 << true << 0 << false;
+        QTest::newRow("WebP, animated, cut in the chunk that says its size") << QStringLiteral("webp-animated-pillow.webp") << QSize(640, 512) << 1 << 2 << true << 29 << true;
+        QTest::newRow("WebP, still, cut before its size") << QStringLiteral("still.webp") << QSize(640, 512) << 1 << 2 << true << 20 << false;
+        QTest::newRow("ICO, a PNG in it") << QStringLiteral("png.ico") << QSize(640, 512) << 1 << 2 << false << 0 << true;
+        QTest::newRow("CUR, a PNG in it") << QStringLiteral("png.cur") << QSize(640, 512) << 1 << 2 << false << 0 << true;
+        QTest::newRow("GIF, a first frame smaller than the screen") << QStringLiteral("gif-first-frame-smaller-than-screen.gif") << QSize(2400, 2100) << 19 << 20 << true << 19 << false;
+        QTest::newRow("GIF, a screen of no size") << QStringLiteral("no-screen.gif") << QSize(640, 512) << 1 << 2 << true << 19 << false;
+        QTest::newRow("XBM by another name") << QStringLiteral("xbm.txt") << QSize(1200, 400) << 1 << 2 << true << 10 << false;
+        QTest::newRow("XBM with no ending") << QStringLiteral("xbm") << QSize(1200, 400) << 1 << 2 << true << 10 << false;
+        QTest::newRow("JPEG 2000, samples two steps apart") << QStringLiteral("apart.jp2") << QSize(400, 240) << 1 << 2 << true << 0 << false;
+        QTest::newRow("JPEG 2000, samples two steps apart, a bare codestream") << QStringLiteral("apart.j2k") << QSize(400, 240) << 1 << 2 << true << 0 << false;
+        QTest::newRow("JPEG 2000, samples two steps apart, cut before they are said") << QStringLiteral("apart.jp2") << QSize(400, 240) << 1 << 2 << true << 100 << true;
+    }
+    void sizeSaidIsNotTheOneTaken()
+    {
+        QFETCH(QString, name);
+        QFETCH(QSize, size);
+        QFETCH(int, small);
+        QFETCH(int, enough);
+        QFETCH(bool, said);
+        QFETCH(int, rest);
+        QFETCH(bool, either);
+        const QString path = dir.filePath(name);
+        QVERIFY(writeSizeSaidOtherwise(path, size));
+        const int limit = QImageReader::allocationLimit();
+        const auto back = qScopeGuard([limit] { QImageReader::setAllocationLimit(limit); });
+        QImageReader::setAllocationLimit(enough);
+        QString problem;
+        QCOMPARE(Picture::load(path, {}, OutputMode::Stereo, &problem).original.size(), size); // a good picture
+        QImageReader::setAllocationLimit(small);
+        QVERIFY(Picture::load(path, {}, OutputMode::Stereo, &problem).original.isNull());
+        if (said) {
+            QVERIFY2(problem.startsWith(QStringLiteral("The picture, %1 by %2 pixels, is larger than this program can read.").arg(size.width()).arg(size.height())), qPrintable(problem));
+        } else {
+            QCOMPARE(problem, eitherWay(QSize()));
+        }
+        QVERIFY(QFile::resize(path, rest ? rest : QFileInfo(path).size() / 2));
+        for (int now : {enough, 0}) {
+            QImageReader::setAllocationLimit(now);
+            QVERIFY(Picture::load(path, {}, OutputMode::Stereo, &problem).original.isNull());
+            if (either && now > 0) {
+                QCOMPARE(problem, eitherWay(QSize()));
+            } else {
+                QVERIFY2(problem.startsWith(QStringLiteral("The picture could not be read: ")) && problem.endsWith(QStringLiteral(" The file may be damaged.")), qPrintable(problem));
+            }
+        }
+    }
+
+    // Qt's WBMP reader knows a file by its whole length, so no reader knows one cut short; asked by its ending it still says the
+    // size, and one over the limit is told by it, within the limit as damaged
+    void cutPictureKnownByItsEnding()
+    {
+        const QString path = dir.filePath(QStringLiteral("cut.wbmp"));
+        QVERIFY(realPair().scaled(1200, 400).convertToFormat(QImage::Format_Mono).save(path) && QFile::resize(path, QFileInfo(path).size() / 2));
+        QVERIFY(QImageReader(path).format().isEmpty());
+        const int limit = QImageReader::allocationLimit();
+        const auto back = qScopeGuard([limit] { QImageReader::setAllocationLimit(limit); });
+        QString problem;
+        QImageReader::setAllocationLimit(1);
+        QVERIFY(Picture::load(path, {}, OutputMode::Stereo, &problem).original.isNull());
+        QVERIFY2(problem.startsWith(QStringLiteral("The picture, 1200 by 400 pixels, is larger than this program can read.")), qPrintable(problem));
+        QImageReader::setAllocationLimit(limit);
+        QVERIFY(Picture::load(path, {}, OutputMode::Stereo, &problem).original.isNull());
+        QVERIFY2(problem.endsWith(QStringLiteral(" The file may be damaged.")), qPrintable(problem));
+    }
+
+    // A HEIC, a JPEG 2000 and a JPEG XL cut within the boxes that say their size: nobody says it, so neither cause is named alone (row
+    // 1316, continuation 11). The reader of a JPEG XL says a size of its files and no depth, so its header is not known to be damaged
     void noSizeSaid_data()
     {
         QTest::addColumn<QByteArray>("format");
         QTest::newRow("HEIC") << QByteArray("heic");
         QTest::newRow("JPEG 2000") << QByteArray("jp2");
+        QTest::newRow("JPEG XL") << QByteArray("jxl");
     }
     void noSizeSaid()
     {

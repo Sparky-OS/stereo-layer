@@ -98,21 +98,22 @@ std::optional<QByteArrayView> only(const QList<Box> &list, QByteArrayView type)
     return body;
 }
 
-// What the file's box of a type holds, in a file whose first box is first ('ftyp' of a HEIF, the signature of a JPEG 2000)
-QByteArray topBox(QIODevice &device, QByteArrayView first, QByteArrayView wanted)
+// Where the body of the file's box of a type begins, in a file whose first box is first ('ftyp' of a HEIF, the signature of a
+// JPEG 2000), and the size the box says it has, which a file cut short does not hold; -1 where there is none
+qint64 topBoxPlace(QIODevice &device, QByteArrayView first, QByteArrayView wanted, qint64 *bodySize)
 {
     const qint64 end = device.size();
     for (qint64 at = 0; at + 8 <= end;) {
         if (!device.seek(at)) {
-            return {};
+            return -1;
         }
         const QByteArray start = device.read(16);
         if (start.size() < 8) {
-            return {};
+            return -1;
         }
         const QByteArrayView type = QByteArrayView(start).sliced(4, 4);
         if (at == 0 && type != first) {
-            return {};
+            return -1;
         }
         quint64 size = qFromBigEndian<quint32>(start.constData());
         qint64 head = 8;
@@ -122,15 +123,27 @@ QByteArray topBox(QIODevice &device, QByteArrayView first, QByteArrayView wanted
         } else if (size == 0) {
             size = quint64(end - at);
         }
-        if (size < quint64(head) || size > quint64(end - at)) {
-            return {};
+        if (size < quint64(head) || size > quint64(std::numeric_limits<qint64>::max())) {
+            return -1;
         }
         if (type == wanted) {
-            return qint64(size) <= metaLimit && device.seek(at + head) ? device.read(qint64(size) - head) : QByteArray();
+            *bodySize = qint64(size) - head;
+            return at + head;
+        }
+        if (size > quint64(end - at)) {
+            return -1;
         }
         at += qint64(size);
     }
-    return {};
+    return -1;
+}
+
+// What that box holds; nothing where the file does not hold it whole
+QByteArray topBox(QIODevice &device, QByteArrayView first, QByteArrayView wanted)
+{
+    qint64 size = 0;
+    const qint64 at = topBoxPlace(device, first, wanted, &size);
+    return at > 0 && size <= metaLimit && size <= device.size() - at && device.seek(at) ? device.read(size) : QByteArray();
 }
 
 // The 'meta' box of a HEIF, of an AVIF too where asked
@@ -328,35 +341,35 @@ int heifSampleBits(QIODevice &device)
 QSize jp2Size(QIODevice &device, int *components)
 {
     const qint64 kept = device.pos();
-    const QByteArray start = device.seek(0) ? device.read(42) : QByteArray();
+    // A bare codestream, or the one in a JP2's 'jp2c' box: the SIZ marker is the first thing in it
+    qint64 at = 0, unused = 0;
+    if (!device.seek(0) || device.read(4) != QByteArrayView("\xff\x4f\xff\x51")) {
+        at = topBoxPlace(device, "jP  ", "jp2c", &unused);
+    }
+    const QByteArray start = at >= 0 && device.seek(at) ? device.read(45) : QByteArray();
+    device.seek(kept);
     QSize size;
     *components = 0;
     if (Fields codestream(start); codestream.take(4) == 0xff4fff51) {
-        // Annex A.5.1: the marker's length and the capabilities, the grid's extent, the image's offset in it, the tiles, Csiz
+        // Annex A.5.1: the marker's length and the capabilities, the grid's extent, the image's offset in it, the tiles, Csiz,
+        // and the first component's depth and its samples' spacing in the grid, XRsiz and YRsiz
         codestream.take(4);
         const quint32 right = codestream.take(4), bottom = codestream.take(4), left = codestream.take(4), top = codestream.take(4);
         for (int k = 0; k < 4; ++k) {
             codestream.take(4);
         }
         *components = int(codestream.take(2));
-        if (codestream.good() && right > left && bottom > top && std::max(right, bottom) <= quint32(std::numeric_limits<int>::max())) {
-            size = QSize(int(right - left), int(bottom - top));
-        }
-    } else {
-        const QByteArray header = topBox(device, "jP  ", "jp2h");
-        const auto parts = boxes(header);
-        const auto ihdr = parts ? only(*parts, "ihdr") : std::nullopt;
-        if (ihdr) {
-            Fields fields(*ihdr);
-            const quint32 height = fields.take(4), width = fields.take(4);
-            *components = int(fields.take(2));
-            if (fields.good() && width > 0 && height > 0 && std::max(width, height) <= quint32(std::numeric_limits<int>::max())) {
-                size = QSize(int(width), int(height));
+        codestream.take(1);
+        const quint32 across = codestream.take(1), down = codestream.take(1);
+        if (codestream.good() && across > 0 && down > 0 && std::max(right, bottom) <= quint32(std::numeric_limits<int>::max())) {
+            // The samples on the grid from an edge to the other (Annex B.2, equation B-2), as the reader's library counts them
+            const auto samples = [](quint32 from, quint32 to, quint32 step) { return int((quint64(to) + step - 1) / step) - int((quint64(from) + step - 1) / step); };
+            if (right > left && bottom > top) {
+                size = QSize(samples(left, right, across), samples(top, bottom, down));
             }
         }
     }
-    device.seek(kept);
-    return size;
+    return size.isEmpty() ? QSize() : size;
 }
 
 bool heifPictureAlone(QIODevice &device)

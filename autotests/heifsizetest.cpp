@@ -127,23 +127,37 @@ private Q_SLOTS:
         QTest::addColumn<QByteArray>("bytes");
         QTest::addColumn<QSize>("expected");
         QTest::addColumn<int>("components");
-        const auto ihdr = [](quint32 width, quint32 height, quint16 count) { return box("ihdr", be32(height) + be32(width) + be16(count) + QByteArray(4, '\7')); };
-        const auto boxed = [](const QByteArray &header) {
-            return box("jP  ", QByteArray("\r\n\x87\n", 4)) + box("ftyp", "jp2 " + be32(0) + "jp2 ") + box("jp2h", header) + box("jp2c", QByteArray(64, 'c'));
+        const auto bare = [](quint32 right, quint32 bottom, quint32 left, quint32 top, quint16 count, int across = 1, int down = 1) {
+            QByteArray bytes = QByteArray("\xff\x4f\xff\x51", 4) + be16(38 + 3 * count) + be16(0) + be32(right) + be32(bottom) + be32(left) + be32(top) + be32(right) + be32(bottom) + be32(0) + be32(0)
+                + be16(count);
+            for (int component = 0; component < count; ++component) {
+                bytes += QByteArray(1, '\7') + QByteArray(1, char(across)) + QByteArray(1, char(down));
+            }
+            return bytes;
         };
-        const auto bare = [](quint32 right, quint32 bottom, quint32 left, quint32 top, quint16 count) {
-            return QByteArray("\xff\x4f\xff\x51", 4) + be16(47) + be16(0) + be32(right) + be32(bottom) + be32(left) + be32(top) + be32(right) + be32(bottom) + be32(0) + be32(0)
-                + be16(count) + QByteArray(16, '\7');
+        // a JP2 of a header box that says another size, which is not read
+        const auto boxed = [](const QByteArray &last) {
+            const QByteArray ihdr = box("ihdr", be32(77) + be32(99) + be16(3) + QByteArray(4, '\7'));
+            return box("jP  ", QByteArray("\r\n\x87\n", 4)) + box("ftyp", "jp2 " + be32(0) + "jp2 ") + box("jp2h", ihdr) + last;
         };
-        const QByteArray whole = boxed(ihdr(4000, 1600, 3)), codestream = bare(4000, 1600, 0, 0, 4);
+        const QByteArray codestream = bare(4000, 1600, 0, 0, 4), whole = boxed(box("jp2c", bare(4000, 1600, 0, 0, 3) + QByteArray(64, 'c')));
         QTest::newRow("a JP2") << whole << QSize(4000, 1600) << 3;
-        QTest::newRow("the header after another box") << boxed(box("colr", QByteArray(7, '\1')) + ihdr(400, 300, 1)) << QSize(400, 300) << 1;
+        QTest::newRow("a JP2 cut in its codestream") << whole.chopped(60) << QSize(4000, 1600) << 3;
+        QTest::newRow("a JP2 cut in SIZ") << whole.chopped(64 + 10) << QSize() << 0;
+        QTest::newRow("a codestream to the file's end") << boxed(be32(0) + "jp2c" + bare(400, 300, 0, 0, 1)) << QSize(400, 300) << 1;
+        QTest::newRow("a codestream of a 64-bit size") << boxed(be32(1) + "jp2c" + be32(0) + be32(16 + 41 + 4) + bare(400, 300, 0, 0, 1)) << QSize(400, 300) << 1;
+        QTest::newRow("samples two steps apart") << boxed(box("jp2c", bare(8000, 3200, 0, 0, 3, 2, 2))) << QSize(4000, 1600) << 3;
+        QTest::newRow("samples two steps apart across") << bare(8000, 1600, 0, 0, 3, 2, 1) << QSize(4000, 1600) << 3;
+        QTest::newRow("samples three steps apart, an uneven grid with an offset") << bare(101, 100, 1, 3, 3, 3, 3) << QSize(33, 33) << 3;
+        QTest::newRow("no sample in the area") << bare(3, 300, 1, 0, 3, 200, 1) << QSize() << 3;
+        QTest::newRow("samples no step apart") << bare(400, 300, 0, 0, 3, 0, 1) << QSize() << 3;
         QTest::newRow("a bare codestream") << codestream << QSize(4000, 1600) << 4;
         QTest::newRow("an offset in the grid") << bare(4010, 1605, 10, 5, 3) << QSize(4000, 1600) << 3;
         QTest::newRow("a codestream cut short") << codestream.first(41) << QSize() << 0;
         QTest::newRow("an offset past the end") << bare(10, 10, 10, 0, 3) << QSize() << 3;
-        QTest::newRow("no header box") << boxed(box("colr", QByteArray(7, '\1'))) << QSize() << 0;
-        QTest::newRow("no width") << boxed(ihdr(0, 1600, 3)) << QSize() << 3;
+        QTest::newRow("a JP2 without a codestream") << boxed({}) << QSize() << 0;
+        QTest::newRow("a codestream box of something else") << boxed(box("jp2c", QByteArray(64, 'c'))) << QSize() << 0;
+        QTest::newRow("no width") << bare(0, 1600, 0, 0, 3) << QSize() << 3;
         QTest::newRow("a HEIF") << file(ispe(40, 30), QByteArray("\2", 1)) << QSize() << 0;
         QTest::newRow("empty") << QByteArray() << QSize() << 0;
     }
