@@ -94,10 +94,10 @@ public:
 class Face
 {
     FileChoice m_qml;
-    FileChoiceMenu m_menu;
     bool m_isQml;
 
 public:
+    FileChoiceMenu m_menu;
     QStringList told, changed;
     Face(bool qml, const QStringList &files)
         : m_isQml(qml)
@@ -878,7 +878,7 @@ private Q_SLOTS:
         QTest::newRow("read-only folder") << "ref-folder.jpg" << "read-only folder" << "The temporary picture could not be written";
         QTest::newRow("link") << "ref-link.jpg" << "link" << "This is a link to the picture, not the picture itself.";
         QTest::newRow("signed PNG") << "ref-signed.png" << "signed" << "This PNG carries a digital signature";
-        QTest::newRow("gone") << "ref-gone.jpg" << "gone" << "The original picture could not be read completely.";
+        QTest::newRow("gone") << "ref-gone.jpg" << "gone" << "was not changed: the file is not there any more.";
         QTest::newRow("cleared") << "ref-cleared.jpg" << "cleared" << "it has no 3D correction to save any more";
     }
 
@@ -1449,6 +1449,118 @@ private Q_SLOTS:
             QCOMPARE(lines.last().startsWith(QStringLiteral("count-5.mkv was not changed")), out == 6);
             QVERIFY(Picture::setFileChoice(pair, {}));
         }
+    }
+
+    // A file taken away between the menu and the click (row 1316, continuation 11): every act names it with that reason, in the
+    // act's own words, by the program's word for the files and by the layer's verdict, never as changed and never as flat;
+    // the file beside it gets the act. In the list, a pair and a flat picture; left out of it, a flat one and a flat one that
+    // is there; and one file selected alone.
+    void aFileThatIsGoneIsNamed_data()
+    {
+        QTest::addColumn<QString>("act");
+        QTest::addColumn<bool>("word"); // the program's word per file
+        for (const char *act : {"packing", "not 3D", "automatic", "swap", "swap back", "size", "save"}) {
+            QTest::addRow("%s, the program's word", act) << act << true;
+            QTest::addRow("%s, the layer's verdict", act) << act << false;
+        }
+    }
+    void aFileThatIsGoneIsNamed()
+    {
+        QFETCH(QString, act);
+        QFETCH(bool, word);
+        const auto at = [this](const char *name) { return m_dir.filePath(QString::fromLatin1(name)); };
+        const QString pair = at("gone-not.jpg"), gonePair = at("gone-pair.jpg"), goneFlat = at("gone-flat.jpg"), goneOut = at("gone-out.jpg"), out = at("gone-not-out.jpg");
+        const QImage drawing(QStringLiteral(TWOPICTURES_DIR "/samples/guide-drawing-01-workflow-six-steps-white.png"));
+        Picture::Options packing, swapped;
+        packing.inputLayout = Picture::Layout::SideBySide;
+        swapped.swapEyes = true;
+        const auto click = [&](FileChoiceMenu &menu) {
+            if (act == QLatin1String("swap") || act == QLatin1String("swap back")) {
+                menu.swapEyesAction()->trigger();
+            } else {
+                entry(menu, act == QLatin1String("packing") ? QStringLiteral("Side by side, left eye first") : act == QLatin1String("not 3D") ? QStringLiteral("Not 3D")
+                        : act == QLatin1String("automatic") ? QStringLiteral("Automatic") : act == QLatin1String("size") ? FileChoice().halfViewsText() : FileChoice().saveText())->trigger();
+            }
+        };
+        const QString said = (act.startsWith(QLatin1String("swap")) ? QStringLiteral("The eyes of %1 were not swapped") : act == QLatin1String("size") ? QStringLiteral("The size of the views was not changed for %1")
+                                                                                                                                 : QStringLiteral("%1 was not changed"))
+            + QStringLiteral(": the file is not there any more.");
+        for (const bool alone : {false, true}) {
+            QVERIFY(writePicture(pair, barkPair(), 1) && writePicture(gonePair, barkPair(), 1) && writePicture(goneFlat, drawing, 1) && writePicture(goneOut, drawing, 1) && writePicture(out, drawing, 1));
+            for (const QString &path : {pair, gonePair, goneFlat}) {
+                if (act == QLatin1String("automatic") || act == QLatin1String("size") || act == QLatin1String("save")) {
+                    QVERIFY(Picture::setFileChoice(path, packing) && Picture::setFileViewSize(path, Picture::ViewSize::Full));
+                } else if (act == QLatin1String("swap back")) {
+                    QVERIFY(Picture::setFileChoice(path, swapped));
+                }
+            }
+            FileChoiceMenu menu;
+            QStringList told, changed;
+            connect(&menu, &FileChoiceMenu::failed, this, [&told](const QString &message) {
+                told << message;
+            });
+            connect(&menu, &FileChoiceMenu::changed, this, [&changed](const QStringList &paths) {
+                changed << paths;
+            });
+            const QStringList list = alone ? QStringList{gonePair} : QStringList{gonePair, pair, goneFlat};
+            menu.setFiles(list, FileChoiceMenu::Content::Picture, {pair, gonePair}, {}, alone ? QStringList() : QStringList{goneOut, out});
+            if (!word) {
+                menu.setShownAsPair(true);
+            }
+            Q_EMIT menu.aboutToShow();
+            QVERIFY(QFile::remove(gonePair) && QFile::remove(goneFlat) && QFile::remove(goneOut));
+            click(menu);
+            QCOMPARE(told.size(), 1);
+            QStringList expected{said.arg(QStringLiteral("gone-pair.jpg"))};
+            if (!alone) {
+                expected << said.arg(QStringLiteral("gone-flat.jpg")) << said.arg(QStringLiteral("gone-out.jpg"));
+                if (act != QLatin1String("automatic") && act != QLatin1String("swap back")) {
+                    expected << QStringLiteral("gone-not-out.jpg was not changed: it is shown flat here. If it holds two views, open it in a picture viewer or video player and choose there how they are arranged.");
+                }
+            }
+            QCOMPARE(told.first().split(QLatin1Char('\n')), expected);
+            QCOMPARE(changed, alone ? QStringList() : QStringList{pair});
+            for (const QString &path : {pair, out}) {
+                QVERIFY(Picture::setFileChoice(path, {}));
+            }
+        }
+    }
+
+    // A damaged picture for which nothing is kept, at the save by the layer's verdict: it cannot be judged, so it is not told
+    // that it is shown flat (row 1316, continuation 11)
+    void aDamagedPictureWithNothingKeptIsNotCalledFlat()
+    {
+        const QString pair = m_dir.filePath(QStringLiteral("cut-pair.jpg")), damaged = m_dir.filePath(QStringLiteral("cut-short.jpg"));
+        QVERIFY(writePicture(pair, barkPair(), 1) && writePicture(damaged, barkPair(), 1) && QFile::resize(damaged, 300));
+        Picture::Options packing;
+        packing.inputLayout = Picture::Layout::SideBySide;
+        QVERIFY(Picture::setFileChoice(pair, packing));
+        Face face(false, {pair, damaged});
+        face.m_menu.setShownAsPair(true);
+        face.save();
+        QCOMPARE(face.changed, QStringList{pair});
+        QCOMPARE(face.told, QStringList{QStringLiteral("cut-short.jpg was not changed: no 3D correction is kept for it, so there is nothing to save.")});
+    }
+
+    // A file of the list that the program left out under another name, a link to it, got the act and is not told of (row 1316,
+    // continuation 11)
+    void aFileLeftOutByAnotherNameIsListed()
+    {
+        const QString pair = m_dir.filePath(QStringLiteral("named-pair.jpg")), link = m_dir.filePath(QStringLiteral("named-link.jpg"));
+        QVERIFY(writePicture(pair, barkPair(), 1) && QFile::link(pair, link));
+        FileChoiceMenu menu;
+        QStringList told, changed;
+        connect(&menu, &FileChoiceMenu::failed, this, [&told](const QString &message) {
+            told << message;
+        });
+        connect(&menu, &FileChoiceMenu::changed, this, [&changed](const QStringList &paths) {
+            changed << paths;
+        });
+        menu.setFiles({pair}, FileChoiceMenu::Content::Picture, {pair}, {}, {link});
+        entry(menu, QStringLiteral("Side by side, left eye first"))->trigger();
+        QCOMPARE(changed, QStringList{pair});
+        QVERIFY2(told.isEmpty(), qPrintable(told.join(QLatin1Char('\n'))));
+        QVERIFY(Picture::setFileChoice(pair, {}));
     }
     // API 1.26.6 ends
 

@@ -6,7 +6,7 @@
 // two pictures, no halves line is written for them and the line that says the halves are not asked is; a file with only
 // a kept swap (in the store, or in the older swap attribute) is what it is without it, its eyes swapped (row 1316); a
 // picture that cannot be decoded whole gets no
-// picture from load(), with a warning that says why, and its thumbnail is judged from a second, scaled decode (row 1316);
+// picture from load(), with a warning and a sentence that names its size, damage, or both where the file does not settle it, and its thumbnail is judged from a second, scaled decode (row 1316);
 // an unmarked picture turned by its file's orientation (EXIF, JPEG XL) is judged as it is shown, on every route, its eyes
 // the halves of the picture as shown (row 1318); a drawing on a transparent background is flat in each of the twelve inks
 // of inkOnTransparency_data() (row 1316); which files a file manager offers the per-file input menu for by their shape (row 1316); and a mark that lies
@@ -92,6 +92,34 @@ QImage inkOnClear(const QColor &ink)
         }
     }
     return clear;
+}
+
+// a Krita or an OpenRaster file: a zip whose first entry, not compressed, is the file's type, and the merged picture as PNG
+bool writeLayered(const QString &path, const QByteArray &format, const QImage &picture)
+{
+    QByteArray png;
+    QBuffer buffer(&png);
+    if (!buffer.open(QIODevice::WriteOnly) || !picture.save(&buffer, "PNG")) {
+        return false;
+    }
+    const auto number = [](quint32 value, int bytes) {
+        QByteArray out;
+        for (int k = 0; k < bytes; ++k) {
+            out += char(value >> (8 * k));
+        }
+        return out;
+    };
+    const QList<std::pair<QByteArray, QByteArray>> entries{{"mimetype", format == "kra" ? "application/x-krita" : "image/openraster"}, {"mergedimage.png", png}};
+    QByteArray zip, directory;
+    for (const auto &[name, body] : entries) {
+        const QByteArray common = number(10, 2) + number(0, 8) + number(quint32(crc32(0, reinterpret_cast<const Bytef *>(body.constData()), uInt(body.size()))), 4)
+            + number(quint32(body.size()), 4) + number(quint32(body.size()), 4) + number(quint32(name.size()), 2) + number(0, 2);
+        directory += "PK\1\2" + number(20, 2) + common + number(0, 10) + number(quint32(zip.size()), 4) + name;
+        zip += "PK\3\4" + common + name + body;
+    }
+    const QByteArray end = "PK\5\6" + number(0, 4) + number(2, 2) + number(2, 2) + number(quint32(directory.size()), 4) + number(quint32(zip.size()), 4) + number(0, 2);
+    QFile file(path);
+    return file.open(QIODevice::WriteOnly) && file.write(zip + directory + end) == zip.size() + directory.size() + end.size();
 }
 
 // the orientations that turn a picture a quarter (EXIF and JPEG XL 5 to 8) as Qt's readers name them (Qt's JPEG reader:
@@ -497,6 +525,15 @@ private Q_SLOTS:
         QTest::newRow("PNG, one bit") << QByteArray("png") << QImage::Format_Mono << QSize(1200, 400) << 0;
         QTest::newRow("JPEG, grey") << QByteArray("jpg") << QImage::Format_Grayscale8 << QSize(1200, 400) << 300;
         QTest::newRow("TIFF, grey") << QByteArray("tif") << QImage::Format_Grayscale8 << QSize(1200, 400) << 0;
+        // KImageFormats' readers that say no depth, or no size of a picture they refuse: the file's own boxes say them (JPEG
+        // 2000's reader counts 32 bits for every component)
+        QTest::newRow("AVIF, 16 bits") << QByteArray("avif") << QImage::Format_RGBX64 << QSize(640, 256) << 0;
+        QTest::newRow("AVIF, 8 bits") << QByteArray("avif") << QImage::Format_RGB32 << QSize(1200, 400) << 0;
+        QTest::newRow("HEIC, 16 bits") << QByteArray("heic") << QImage::Format_RGBX64 << QSize(640, 256) << 0;
+        QTest::newRow("HEIC, 8 bits") << QByteArray("heic") << QImage::Format_RGB32 << QSize(1200, 400) << 0;
+        QTest::newRow("JPEG XL, 8 bits") << QByteArray("jxl") << QImage::Format_RGB32 << QSize(1200, 400) << 0;
+        QTest::newRow("JPEG 2000, colour") << QByteArray("jp2") << QImage::Format_RGB32 << QSize(400, 240) << 0;
+        QTest::newRow("JPEG 2000, a bare codestream") << QByteArray("j2k") << QImage::Format_RGB32 << QSize(400, 240) << 0;
     }
     void tooLargeOrDamaged()
     {
@@ -504,12 +541,10 @@ private Q_SLOTS:
         QFETCH(QImage::Format, pixels);
         QFETCH(QSize, size);
         QFETCH(int, rest);
-        QVERIFY2(QImageWriter::supportedImageFormats().contains(format), "Qt's image format plugins (qt6-image-formats-plugins) are needed");
+        QVERIFY2(QImageWriter::supportedImageFormats().contains(format), "the image format plugins (qt6-image-formats-plugins, kimageformat6-plugins) are needed");
         const QString path = dir.filePath(QStringLiteral("large-%1.%2").arg(int(pixels)).arg(QString::fromLatin1(format)));
         QVERIFY(realPair().scaled(size, Qt::IgnoreAspectRatio, Qt::SmoothTransformation).convertToFormat(pixels).save(path));
-        if (pixels != QImage::Format_RGB32) { // written at this depth (WebP's reader does not say one)
-            QCOMPARE(QImage(1, 1, QImageReader(path).imageFormat()).depth(), QImage(1, 1, pixels).depth());
-        }
+        QCOMPARE(QImageReader(path).read().depth(), QImage(1, 1, pixels).depth()); // written at this depth
         const int limit = QImageReader::allocationLimit();
         const auto back = qScopeGuard([limit, &path] {
             QImageReader::setAllocationLimit(limit);
@@ -534,6 +569,86 @@ private Q_SLOTS:
         QVERIFY(QFile::resize(path, rest ? rest : QFileInfo(path).size() / 2));
         QVERIFY(Picture::load(path, {}, OutputMode::Stereo, &problem).original.isNull());
         QVERIFY2(problem.startsWith(QStringLiteral("The picture could not be read: ")) && problem.endsWith(QStringLiteral(". The file may be damaged.")), qPrintable(problem));
+    }
+
+    // Where neither the reader nor the file's boxes say the depth, or a reader counts more than the picture it gives, one
+    // sentence is true either way (row 1316, continuation 11): a good picture this program cannot take is never told as
+    // damaged alone, and a damaged one that fits is never told as too large alone. The same files cut short at the same limit
+    // get the same sentence, and a damaged picture whose depth is known and that fits is told as damaged, also where it is
+    // more than half the limit (at 32 bits a pixel; a minimum of 64 would call it too large).
+    void largerOrDamaged_data()
+    {
+        QTest::addColumn<QByteArray>("format");
+        QTest::addColumn<QImage::Format>("pixels");
+        QTest::addColumn<QSize>("size");
+        QTest::addColumn<int>("rest"); // what the damaged copy keeps, in bytes, 0: half
+        QTest::addColumn<bool>("reads"); // the good file, at a limit of 1 MB
+        QTest::addColumn<bool>("either"); // told of the damaged copy
+        QTest::newRow("JPEG XL, 16 bits") << QByteArray("jxl") << QImage::Format_RGBX64 << QSize(640, 256) << 0 << false << true;
+        QTest::newRow("JPEG XL, floating point") << QByteArray("jxl") << QImage::Format_RGBX32FPx4 << QSize(400, 200) << 0 << false << true;
+        QTest::newRow("DDS, floating point") << QByteArray("dds") << QImage::Format_RGBA32FPx4 << QSize(400, 200) << 0 << false << true;
+        QTest::newRow("HEIC, 8 bits, under the limit without its library's own planes") << QByteArray("heic") << QImage::Format_RGB32 << QSize(640, 400) << 0 << false << true;
+        QTest::newRow("Krita, no size said") << QByteArray("kra") << QImage::Format_RGB32 << QSize(1200, 400) << 0 << false << true;
+        QTest::newRow("OpenRaster, no size said") << QByteArray("ora") << QImage::Format_RGB32 << QSize(1200, 400) << 0 << false << true;
+        QTest::newRow("PNG") << QByteArray("png") << QImage::Format_RGB32 << QSize(480, 400) << 0 << true << false;
+        QTest::newRow("JPEG") << QByteArray("jpg") << QImage::Format_RGB32 << QSize(480, 400) << 300 << true << false;
+        QTest::newRow("WebP") << QByteArray("webp") << QImage::Format_RGB32 << QSize(480, 400) << 0 << true << false;
+        QTest::newRow("AVIF, 8 bits") << QByteArray("avif") << QImage::Format_RGB32 << QSize(480, 400) << 0 << true << false;
+        QTest::newRow("JPEG 2000, grey") << QByteArray("jp2") << QImage::Format_Grayscale8 << QSize(480, 400) << 0 << true << false;
+        QTest::newRow("HEIC, 8 bits, small") << QByteArray("heic") << QImage::Format_RGB32 << QSize(320, 200) << 0 << true << false;
+    }
+    void largerOrDamaged()
+    {
+        QFETCH(QByteArray, format);
+        QFETCH(QImage::Format, pixels);
+        QFETCH(QSize, size);
+        QFETCH(int, rest);
+        QFETCH(bool, reads);
+        QFETCH(bool, either);
+        const QString path = dir.filePath(QStringLiteral("either-%1.%2").arg(int(pixels)).arg(QString::fromLatin1(format)));
+        const QImage picture = realPair().scaled(size, Qt::IgnoreAspectRatio, Qt::SmoothTransformation).convertToFormat(pixels);
+        if (format == "kra" || format == "ora") {
+            QVERIFY(writeLayered(path, format, picture));
+        } else {
+            QVERIFY2(QImageWriter::supportedImageFormats().contains(format), "the image format plugins (qt6-image-formats-plugins, kimageformat6-plugins) are needed");
+            QVERIFY(picture.save(path));
+        }
+        QCOMPARE(QImageReader(path).read().size(), size);
+        const int limit = QImageReader::allocationLimit();
+        const auto back = qScopeGuard([limit] { QImageReader::setAllocationLimit(limit); });
+        QImageReader::setAllocationLimit(1);
+        const QString said = (format == "kra" || format == "ora" ? QStringLiteral("The picture could not be read: ")
+                                                                  : QStringLiteral("The picture, %1 by %2 pixels, could not be read: ").arg(size.width()).arg(size.height()))
+            + QStringLiteral("it may be larger than this program can read, or the file may be damaged. If a picture editor opens the file, save a smaller copy there and use the copy.");
+        QString problem;
+        QCOMPARE(!Picture::load(path, {}, OutputMode::Stereo, &problem).original.isNull(), reads);
+        QCOMPARE(problem, reads ? QString() : said);
+        QVERIFY(QFile::resize(path, rest ? rest : QFileInfo(path).size() / 2));
+        QVERIFY(Picture::load(path, {}, OutputMode::Stereo, &problem).original.isNull());
+        if (either) {
+            QCOMPARE(problem, said);
+        } else {
+            QVERIFY2(problem.startsWith(QStringLiteral("The picture could not be read: ")) && problem.endsWith(QStringLiteral(" The file may be damaged.")), qPrintable(problem));
+        }
+    }
+
+    // A HEIC and a JPEG 2000 cut within the boxes that say their size: nobody says it, so neither cause is named alone (row
+    // 1316, continuation 11)
+    void noSizeSaid_data()
+    {
+        QTest::addColumn<QByteArray>("format");
+        QTest::newRow("HEIC") << QByteArray("heic");
+        QTest::newRow("JPEG 2000") << QByteArray("jp2");
+    }
+    void noSizeSaid()
+    {
+        QFETCH(QByteArray, format);
+        const QString path = dir.filePath(QStringLiteral("unsaid.") + QString::fromLatin1(format));
+        QVERIFY(realPair().scaled(480, 200).save(path) && QFile::resize(path, 45));
+        QString problem;
+        QVERIFY(Picture::load(path, {}, OutputMode::Stereo, &problem).original.isNull());
+        QCOMPARE(problem,
+            QStringLiteral("The picture could not be read: it may be larger than this program can read, or the file may be damaged. If a picture editor opens the file, save a smaller copy there and use the copy."));
     }
 
     // A JPEG XL or a HEIF turned by its orientation, unmarked, is judged as it is shown (row 1318): its shape and its halves after the

@@ -74,6 +74,12 @@ QString leftOutReason(const QString &file)
         "%1 was not changed: it is shown flat here. If it holds two views, open it in a picture viewer or video player and choose there how they are arranged.").arg(nameForPerson(file));
 }
 
+// What a file that is not there any more is told by the packing, "Not 3D", "Automatic" and the save
+QString goneText()
+{
+    return QCoreApplication::translate("Stereo::FileChoiceMenu", "%1 was not changed: the file is not there any more.");
+}
+
 // The save's answer for a picture shown flat
 QString notShownIn3D()
 {
@@ -114,31 +120,52 @@ QList<FileChoiceList::ActFile> FileChoiceList::actFiles(const QStringList &paths
 // files selected, each got the act (done), is as the person asked for it already (asAsked), or is told of. A file of the list
 // that the act gave no reason for gets unchanged's; one the program left out of the list gets the reason that it is shown
 // flat, unless what is kept for it is already what the act asks for (keptAsAsked). The reasons stand in the order of the
-// selection's list, the files left out after it. One file selected alone keeps the answer the act has for it.
-QList<FileChoiceList::Reason> FileChoiceList::answers(const Act &act, const std::function<QString(const ActFile &)> &unchanged,
+// selection's list, the files left out after it. One file selected alone keeps the answer the act has for it. A file that was
+// not there at the click is told of by every act, in the act's own words (gone, with %1 for the name), also one selected alone
+// and one whose store entry would have been as asked: nothing was done for it (continuation 11).
+QList<FileChoiceList::Reason> FileChoiceList::answers(const Act &act, const QString &gone, const std::function<QString(const ActFile &)> &unchanged,
     const std::function<bool(const Picture::Options &)> &keptAsAsked) const
 {
     const QList<ActFile> selected = actFiles(m_files + m_leftOut);
-    if (selected.size() < 2) {
-        return act.reasons;
-    }
     const QSet<QString> done(act.done.cbegin(), act.done.cend()), list(m_files.cbegin(), m_files.cend());
     QList<Reason> all;
     auto given = act.reasons.cbegin(); // in the order of the files
-    for (const ActFile &file : act.files) {
+    for (const ActFile &file : act.listed) {
         if (given != act.reasons.cend() && given->file == file.path) {
             all.append(*given++);
-        } else if (!done.contains(file.path) && !act.asAsked.contains(file.path)) {
+        } else if (act.gone.contains(file.path)) {
+            all.append({file.path, gone.arg(nameForPerson(file.path))});
+        } else if (selected.size() > 1 && !done.contains(file.path) && !act.asAsked.contains(file.path)) {
             all.append({file.path, unchanged(file)});
         }
     }
     for (const ActFile &file : selected) {
-        const bool listed = std::any_of(file.names.cbegin(), file.names.cend(), [&list](const QString &name) { return list.contains(name); });
-        if (!listed && !keptAsAsked(Picture::fileChoice(file.path))) {
+        if (std::any_of(file.names.cbegin(), file.names.cend(), [&list](const QString &name) { return list.contains(name); })) {
+            continue; // in the list by this name or another
+        }
+        if (!QFileInfo::exists(file.path)) {
+            all.append({file.path, gone.arg(nameForPerson(file.path))});
+        } else if (!keptAsAsked(Picture::fileChoice(file.path))) {
             all.append({file.path, leftOutReason(file.path)});
         }
     }
     return all;
+}
+
+// The files of the list for one act, those that are there now apart from those that are not any more: no act is tried on a
+// file that is gone, whose choice the store would keep or take as if it were there
+FileChoiceList::Act FileChoiceList::startAct() const
+{
+    Act act;
+    act.listed = actFiles(m_files);
+    for (const ActFile &file : std::as_const(act.listed)) {
+        if (QFileInfo::exists(file.path)) {
+            act.files.append(file);
+        } else {
+            act.gone.insert(file.path);
+        }
+    }
+    return act;
 }
 
 FileChoiceList::FileChoiceList(QObject *parent)
@@ -485,7 +512,7 @@ void FileChoiceList::choose(int index)
         return;
     }
     const Entry entry = m_entries.at(index);
-    Act act{actFiles(m_files), {}, {}, {}};
+    Act act = startAct();
     for (const ActFile &file : std::as_const(act.files)) {
         if (entry.videoOnly && !isVideo(file.path)) {
             // offered for a video, with a picture selected beside it
@@ -506,12 +533,12 @@ void FileChoiceList::choose(int index)
         }
     }
     // every file of the list has its answer by now; "Automatic" asks for what a file without a choice has already
-    finish(act, [](const ActFile &file) { return leftOutReason(file.path); }, [&entry](const Picture::Options &kept) { return sameInput(entry, kept); });
+    finish(act, goneText(), [](const ActFile &file) { return leftOutReason(file.path); }, [&entry](const Picture::Options &kept) { return sameInput(entry, kept); });
 }
 
 void FileChoiceList::setSwapEyes(bool swap)
 {
-    Act act{actFiles(m_files), {}, {}, {}};
+    Act act = startAct();
     for (const ActFile &file : std::as_const(act.files)) {
         Picture::Options choice = Picture::fileChoice(file.path);
         if (choice.swapEyes == swap) {
@@ -547,7 +574,7 @@ void FileChoiceList::setSwapEyes(bool swap)
             act.reasons.append({file.path, nameForPerson(file.path) + QLatin1String(": ") + error});
         }
     }
-    finish(act, [](const ActFile &file) {
+    finish(act, QCoreApplication::translate("Stereo::FileChoiceMenu", "The eyes of %1 were not swapped: the file is not there any more."), [](const ActFile &file) {
         return QCoreApplication::translate("Stereo::FileChoiceMenu",
             "The eyes of %1 were not swapped: it is shown flat here. If it holds two views, choose in \"3D Input Format\" how they are arranged, then swap them.").arg(nameForPerson(file.path));
     }, [swap](const Picture::Options &kept) { return kept.swapEyes == swap; });
@@ -561,16 +588,14 @@ void FileChoiceList::setHalfViews(bool half)
             "The size of the views was not changed for %1. It can be chosen only for a picture without a 3D mark that is set to side by side or top and bottom in \"3D Input Format\".")
             .arg(nameForPerson(file.path));
     };
-    Act act{actFiles(m_files), {}, {}, {}};
+    Act act = startAct();
     for (const ActFile &file : std::as_const(act.files)) {
         const Picture::ViewSize now = isVideo(file.path) ? Picture::ViewSize::Unknown : Picture::fileViewSize(file.path);
-        // a file whose views have no size to choose keeps nothing, and says so: its arrangement may have been taken back, or
-        // the file itself, since the size was offered; the size it already shows is kept as the person's word
+        // a file whose views have no size to choose keeps nothing, and says so: its arrangement may have been taken back
+        // since the size was offered; the size it already shows is kept as the person's word
         if (now == Picture::ViewSize::Unknown) {
             QString problem;
-            if (!QFileInfo::exists(file.path)) {
-                act.reasons.append({file.path, QCoreApplication::translate("Stereo::FileChoiceMenu", "The size of the views was not changed for %1: the file is not there any more.").arg(nameForPerson(file.path))});
-            } else if (Picture::fileChoice(file.path).inputLayout != Layout::None && !isVideo(file.path) && (pairLeavingViewAside(file.path, &problem), !problem.isEmpty())) {
+            if (Picture::fileChoice(file.path).inputLayout != Layout::None && !isVideo(file.path) && (pairLeavingViewAside(file.path, &problem), !problem.isEmpty())) {
                 // arranged by the person, and a picture that cannot be read: its own reason, not that it is not arranged
                 act.reasons.append({file.path, nameForPerson(file.path) + QLatin1String(": ") + problem});
             } else {
@@ -589,14 +614,14 @@ void FileChoiceList::setHalfViews(bool half)
             act.reasons.append({file.path, nameForPerson(file.path) + QLatin1String(": ") + error});
         }
     }
-    finish(act, notChanged, [](const Picture::Options &) { return false; });
+    finish(act, QCoreApplication::translate("Stereo::FileChoiceMenu", "The size of the views was not changed for %1: the file is not there any more."), notChanged, [](const Picture::Options &) { return false; });
 }
 
 void FileChoiceList::save()
 {
     knowSave();
     const QSet<QString> keepers = m_keepers; // as the menu showed them
-    Act act{actFiles(m_files), {}, {}, {}};
+    Act act = startAct();
     for (const ActFile &file : std::as_const(act.files)) {
         // every file that keeps a choice gets its answer, one file as several: written, or the reason it was not (row 1316);
         // one of several that keeps none gets its reason below
@@ -633,8 +658,10 @@ void FileChoiceList::save()
                 QCoreApplication::translate("Stereo::FileChoiceMenu", "%1 was not changed and its correction is kept: %2").arg(nameForPerson(file.path), result.error)});
         }
     }
-    finish(act, [this](const ActFile &file) {
-        // no choice is kept for it. A video cannot be asked, nor a damaged picture: that nothing is kept is true of them too
+    finish(act, goneText(), [this](const ActFile &file) {
+        // No choice is kept for it. A file shown flat, by the program's word (a damaged picture is flat by it too) or by the
+        // layer's verdict where the program has one word for the list, is told that it is not shown in 3D. A pair, a video and
+        // a picture the layer cannot judge because it is damaged are told that nothing is kept for them.
         QString problem;
         const bool flat = !isVideo(file.path) && std::none_of(file.names.cbegin(), file.names.cend(), [&](const QString &name) {
             return shownAsPairForWriting(name, {}, &problem) || !problem.isEmpty();
@@ -645,10 +672,10 @@ void FileChoiceList::save()
 }
 
 // What ends every act: the list read again, the files that changed, then the one message
-void FileChoiceList::finish(const Act &act, const std::function<QString(const ActFile &)> &unchanged, const std::function<bool(const Picture::Options &)> &keptAsAsked)
+void FileChoiceList::finish(const Act &act, const QString &gone, const std::function<QString(const ActFile &)> &unchanged, const std::function<bool(const Picture::Options &)> &keptAsAsked)
 {
     // asked before the list is read again and before a program told of a change gives it other files
-    const QList<Reason> reasons = answers(act, unchanged, keptAsAsked);
+    const QList<Reason> reasons = answers(act, gone, unchanged, keptAsAsked);
     refresh();
     if (!act.done.isEmpty()) {
         Q_EMIT changed(act.done);

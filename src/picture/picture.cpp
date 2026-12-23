@@ -737,30 +737,94 @@ Problem notOpened(const QFile &file)
         QCoreApplication::translate("Stereo::Picture", "The picture could not be opened: %1").arg(asSentence(file.errorString()))};
 }
 
+// What a picture's file says of itself without a decode: its size as shown, and what its reader counts a decode at against
+// the allocation limit, in bits a pixel, the least and the most. The two differ where neither the reader nor the header the
+// layer reads says it. A size that nobody says while the file has the form of its format is unsaid: such a file may be too
+// large (row 1316, continuation 11; the figures are measured per format, stereo-pictures, unmarked-wide-pictures.md).
+struct Extent {
+    QSize size;
+    int least = 32;
+    int most = 64;
+    bool unsaid = false;
+};
+
+Extent extentOf(const QString &path, const QByteArray &knownFormat)
+{
+    // The size and the depth come from the header, read anew: after a read that failed, a format's reader may have neither
+    // left (Qt's PNG reader, row 1316)
+    QImageReader header(path, knownFormat);
+    const QByteArray format = header.format();
+    QFile file(path);
+    if (!file.open(QIODevice::ReadOnly)) {
+        return {};
+    }
+    if (format == "heif" || format == "heic") {
+        // This reader decodes to say its size, and says none of a picture it refuses. Its library counts its own planes beside
+        // the picture it gives (37 to 53 bits a pixel for 8 bits a sample, 73 to 105 for more), so the most is twice the least.
+        const QSize size = heifShownSize(file);
+        const int bits = heifSampleBits(file);
+        return {size, bits > 8 ? 64 : 32, bits == 0 || bits > 8 ? 128 : 64, !size.isValid()};
+    }
+    if (format == "jp2" || format == "j2k") {
+        // This reader counts 32 bits for every component, and says no size of a picture that is more than the limit
+        int components = 0;
+        const QSize size = jp2Size(file, &components);
+        const int bits = std::max(32, components * 32);
+        return {size, bits, components > 0 ? bits : 128, !size.isValid()};
+    }
+    const QSize size = header.size();
+    const QImage::Format pixels = header.imageFormat();
+    if (pixels != QImage::Format_Invalid) {
+        // what Qt counts: the picture's own depth, but never less than 32 bits a pixel ("The memory requirements are
+        // calculated for a minimum of 32 bits per pixel", QImageReader::setAllocationLimit()), so a grey, a palette and a
+        // one-bit picture count as large as one in colour
+        const int bits = std::max(32, QImage(1, 1, pixels).depth());
+        return {size, bits, bits, false};
+    }
+    if (format == "webp" || format == "jps" || format == "mpo" || format == "gif") {
+        return {size, 32, 32, false}; // 8 bits a sample at most: WebP (RFC 9649), the JPEG in a JPS and an MPO, GIF
+    }
+    if (format == "avif") {
+        const int bits = heifSampleBits(file);
+        return {size, bits > 8 ? 64 : 32, bits == 0 || bits > 8 ? 64 : 32, false};
+    }
+    if (format == "jxl" || format == "dds") {
+        return {size, 32, 128, false}; // floating point too, 32 bits a sample
+    }
+    return {size, 32, 64, format == "kra" || format == "ora"}; // these two readers say no size of any picture
+}
+
 Problem notDecoded(const QString &path, const QImageReader &reader)
 {
     QString why = QStringLiteral("%1 could not be decoded: %2").arg(path, reader.errorString());
     QString person = QCoreApplication::translate("Stereo::Picture", "The picture could not be read: %1 The file may be damaged.").arg(asSentence(reader.errorString()));
-    // The size and the depth of the picture come from its header, read anew: after a read that failed, a format's reader may
-    // have neither left (Qt's PNG reader, row 1316)
-    QImageReader header(path, reader.format());
-    if (const QSize size = header.size(); size.isValid()) {
-        // what a decode is counted at, against what this program's readers may take (0: no limit): the picture's own depth,
-        // but never less than 32 bits a pixel ("The memory requirements are calculated for a minimum of 32 bits per pixel",
-        // QImageReader::setAllocationLimit()), so a grey, a palette and a one-bit picture count as large as one in colour
-        const QImage::Format format = header.imageFormat();
-        const qint64 depth = std::max(32, format == QImage::Format_Invalid ? 32 : QImage(1, 1, format).depth());
-        const qint64 limit = QImageReader::allocationLimit();
-        if (limit > 0 && qint64(size.width()) * size.height() * depth / 8 > limit * 1024 * 1024) {
+    const Extent extent = extentOf(path, reader.format());
+    const qint64 limit = qint64(QImageReader::allocationLimit()) * 1024 * 1024; // 0: none
+    const auto over = [&extent, limit](int bits) {
+        return limit > 0 && qint64(extent.size.width()) * extent.size.height() * bits / 8 > limit;
+    };
+    if (extent.size.isValid()) {
+        if (over(extent.least)) {
             person = QCoreApplication::translate("Stereo::Picture",
                 "The picture, %1 by %2 pixels, is larger than this program can read. Save a smaller copy with a picture editor and use the copy.")
-                         .arg(size.width())
-                         .arg(size.height());
+                         .arg(extent.size.width())
+                         .arg(extent.size.height());
+        } else if (over(extent.most)) {
+            person = QCoreApplication::translate("Stereo::Picture",
+                "The picture, %1 by %2 pixels, could not be read: it may be larger than this program can read, or the file may be damaged. If a picture editor opens the file, save a smaller copy there and use the copy.")
+                         .arg(extent.size.width())
+                         .arg(extent.size.height());
         }
-        why += QStringLiteral(" (the picture is %1x%2 pixels; the allocation limit of Qt's image readers in this program is %3 MB)")
-                   .arg(size.width())
-                   .arg(size.height())
+        why += QStringLiteral(" (the picture is %1x%2 pixels, counted at %3 to %4 bits a pixel; the allocation limit of Qt's image readers in this program is %5 MB)")
+                   .arg(extent.size.width())
+                   .arg(extent.size.height())
+                   .arg(extent.least)
+                   .arg(extent.most)
                    .arg(QImageReader::allocationLimit());
+    } else if (extent.unsaid && limit > 0) {
+        person = QCoreApplication::translate("Stereo::Picture",
+            "The picture could not be read: it may be larger than this program can read, or the file may be damaged. If a picture editor opens the file, save a smaller copy there and use the copy.");
+        why += QStringLiteral(" (the file does not say its size; the allocation limit of Qt's image readers in this program is %1 MB)").arg(QImageReader::allocationLimit());
     }
     return {why, person};
 }

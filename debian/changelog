@@ -1,7 +1,7 @@
-stereo-layer (1.26.7-1) unstable; urgency=medium
+stereo-layer (1.26.8-1) unstable; urgency=medium
 
   * Since 1.26.0, which is staged and not published (1.25.0 is); 1.26.1 to
-    1.26.6 were built and never released.
+    1.26.7 were built and never released.
   * A picture with transparency is compared as it shows over black and over
     white, and is flat when its halves are two pictures over either: over
     black alone a black drawing on a transparent background had no edge
@@ -71,11 +71,24 @@ stereo-layer (1.26.7-1) unstable; urgency=medium
     be replaced: the save renames a new file over it (row 1316).
   * The reasons a person reads name no path and are translatable, those of
     a picture that cannot be opened or read included; a picture over the
-    program's allocation limit is told by its size, whatever its format and
-    depth, when it is opened and at the save, and Qt's words about the limit
-    stay in the log. What it takes is counted as Qt counts it, at 32 bits a
-    pixel or the picture's own depth where that is more, so a large grey,
-    palette or one-bit picture is not told as damaged. A choice the store does not take says why, not where
+    program's allocation limit is told by its size, when it is opened and at
+    the save, and Qt's words about the limit stay in the log. What it takes
+    is counted as its reader counts it: at 32 bits a pixel or the picture's
+    own depth where that is more, so a large grey, palette or one-bit
+    picture is not told as damaged; more for JPEG 2000 (32 bits for each
+    component). The size and the depth a reader does not say are read from
+    the file's own boxes (HEIF, AVIF, JPEG 2000). Where neither says it
+    (JPEG XL, DDS, XCF, camera raw, a HEIF near the limit, whose library
+    counts planes of its own, and Krita and OpenRaster, whose reader says no
+    size), a picture between the least and the most it can take gets one new
+    sentence that is true either way: it may be larger than the program can
+    read, or damaged (measured for 42 kinds of file).
+  * A file that is not there any more when an entry of the per-file menu is
+    chosen is named with that reason by every act, also when it was selected
+    alone or was left out of the menu's list; the packing, "Not 3D",
+    "Automatic" and the swap kept a choice for it and called it changed, or
+    said it is shown flat (row 1316).
+  * A choice the store does not take says why, not where
     the store is. The refusals of a picture stored turned, of
     another format, of a picture not shown in 3D and of a link say what to
     do; a video has its own sentence (row 1316).
@@ -129,7 +142,7 @@ stereo-layer (1.26.7-1) unstable; urgency=medium
     what cannot be read or written fail when the superuser runs them, where
     they were skipped.
 
- -- Daniel Ramos (Capitain Jack) <Capitain_Jack@yahoo.com>  Wed, 23 Dec 2026 00:44:39 +0000
+ -- Daniel Ramos (Capitain Jack) <Capitain_Jack@yahoo.com>  Wed, 23 Dec 2026 04:08:13 +0000
 
 stereo-layer (1.26.0-1) unstable; urgency=medium
 

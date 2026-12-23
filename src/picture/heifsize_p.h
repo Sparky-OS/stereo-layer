@@ -14,6 +14,14 @@ namespace Stereo
 // an AVIF, whose reader says its size without a decode, a 'clap' crop, a damaged box): the reader is asked then. The
 // device's position is kept.
 QSize heifShownSize(QIODevice &device);
+// The bits a sample of a HEIF's or an AVIF's primary picture has, from its 'pixi' property (ISO/IEC 23008-12, 6.5.6); 0 where
+// the boxes do not say, and for the one matrix (16, YCgCo-Re) that keeps 8 bits in 10, which the AVIF reader decodes to 8. The
+// device's position is kept.
+int heifSampleBits(QIODevice &device);
+// The size of a JPEG 2000 picture and the number of its components, from the 'ihdr' box of a JP2 or the SIZ marker of a bare
+// codestream (ISO/IEC 15444-1, Annex I.5.3.1 and Annex A.5.1), without decoding: KImageFormats' reader says no size of a
+// picture it refuses for its size. Invalid, and 0 components, where the file does not say. The device's position is kept.
+QSize jp2Size(QIODevice &device, int *components);
 // Whether the boxes show that the file holds its primary picture and nothing else a reader could take for a mark, a second
 // view or a depth map: every item is the primary picture, a tile it is made of ('dimg') or its Exif block, and no entity
 // group stands in the file (a stereo pair is one, 'ster', ISO/IEC 23008-12:2025 6.8.5). False where the boxes do not say

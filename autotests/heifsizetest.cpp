@@ -3,7 +3,7 @@
 
 // heifShownSize(): a HEIF file's shown size from its boxes, without a decode (row 1316), on files built here box by box;
 // what the boxes do not settle is left to the reader (an invalid size). heifPictureAlone(): whether the file holds anything
-// a reader could take for a mark.
+// a reader could take for a mark. heifSampleBits() and jp2Size(): the depth and the size a refused picture is counted at.
 
 #include "heifsize_p.h"
 
@@ -93,6 +93,82 @@ private Q_SLOTS:
         const qint64 kept = device.pos();
         QCOMPARE(Stereo::heifShownSize(device), expected);
         QCOMPARE(device.pos(), kept);
+    }
+    void sampleBits_data()
+    {
+        QTest::addColumn<QByteArray>("bytes");
+        QTest::addColumn<int>("expected");
+        const QByteArray two("\2", 1), three("\2\3", 2), four("\2\3\4", 3);
+        const auto pixi = [](const QByteArray &channels) { return box("pixi", be32(0) + QByteArray(1, char(channels.size())) + channels); };
+        const auto nclx = [](quint16 matrix) { return box("colr", "nclx" + be16(1) + be16(13) + be16(matrix) + QByteArray(1, '\x80')); };
+        QTest::newRow("8 bits") << file(ispe(40, 30) + pixi("\x8\x8\x8"), three) << 8;
+        QTest::newRow("10 bits") << file(ispe(40, 30) + pixi("\xa\xa\xa"), three) << 10;
+        QTest::newRow("12 bits, an AVIF") << file(ispe(40, 30) + pixi("\xc"), three, "avif") << 12;
+        QTest::newRow("another item's") << file(ispe(40, 30) + pixi("\xa\xa\xa"), two) << 0;
+        QTest::newRow("not said") << file(ispe(40, 30), two) << 0;
+        QTest::newRow("no channel") << file(ispe(40, 30) + pixi({}), three) << 0;
+        QTest::newRow("cut in the box") << file(ispe(40, 30) + box("pixi", be32(0)), three) << 0;
+        QTest::newRow("10 bits, BT.709") << file(ispe(40, 30) + pixi("\xa\xa\xa") + nclx(1), four, "avif") << 10;
+        QTest::newRow("10 bits that hold 8, YCgCo-Re") << file(ispe(40, 30) + pixi("\xa\xa\xa") + nclx(16), four, "avif") << 0;
+        QTest::newRow("a colour profile") << file(ispe(40, 30) + pixi("\xa\xa\xa") + box("colr", "prof" + be16(1) + be16(13) + be16(16)), four) << 10;
+        QTest::newRow("empty") << QByteArray() << 0;
+    }
+    void sampleBits()
+    {
+        QFETCH(QByteArray, bytes);
+        QFETCH(int, expected);
+        QBuffer device(&bytes);
+        QVERIFY(device.open(QIODevice::ReadOnly));
+        QCOMPARE(Stereo::heifSampleBits(device), expected);
+        QCOMPARE(device.pos(), 0);
+    }
+    void jp2_data()
+    {
+        QTest::addColumn<QByteArray>("bytes");
+        QTest::addColumn<QSize>("expected");
+        QTest::addColumn<int>("components");
+        const auto ihdr = [](quint32 width, quint32 height, quint16 count) { return box("ihdr", be32(height) + be32(width) + be16(count) + QByteArray(4, '\7')); };
+        const auto boxed = [](const QByteArray &header) {
+            return box("jP  ", QByteArray("\r\n\x87\n", 4)) + box("ftyp", "jp2 " + be32(0) + "jp2 ") + box("jp2h", header) + box("jp2c", QByteArray(64, 'c'));
+        };
+        const auto bare = [](quint32 right, quint32 bottom, quint32 left, quint32 top, quint16 count) {
+            return QByteArray("\xff\x4f\xff\x51", 4) + be16(47) + be16(0) + be32(right) + be32(bottom) + be32(left) + be32(top) + be32(right) + be32(bottom) + be32(0) + be32(0)
+                + be16(count) + QByteArray(16, '\7');
+        };
+        const QByteArray whole = boxed(ihdr(4000, 1600, 3)), codestream = bare(4000, 1600, 0, 0, 4);
+        QTest::newRow("a JP2") << whole << QSize(4000, 1600) << 3;
+        QTest::newRow("the header after another box") << boxed(box("colr", QByteArray(7, '\1')) + ihdr(400, 300, 1)) << QSize(400, 300) << 1;
+        QTest::newRow("a bare codestream") << codestream << QSize(4000, 1600) << 4;
+        QTest::newRow("an offset in the grid") << bare(4010, 1605, 10, 5, 3) << QSize(4000, 1600) << 3;
+        QTest::newRow("a codestream cut short") << codestream.first(41) << QSize() << 0;
+        QTest::newRow("an offset past the end") << bare(10, 10, 10, 0, 3) << QSize() << 3;
+        QTest::newRow("no header box") << boxed(box("colr", QByteArray(7, '\1'))) << QSize() << 0;
+        QTest::newRow("no width") << boxed(ihdr(0, 1600, 3)) << QSize() << 3;
+        QTest::newRow("a HEIF") << file(ispe(40, 30), QByteArray("\2", 1)) << QSize() << 0;
+        QTest::newRow("empty") << QByteArray() << QSize() << 0;
+    }
+    void jp2()
+    {
+        QFETCH(QByteArray, bytes);
+        QFETCH(QSize, expected);
+        QFETCH(int, components);
+        QBuffer device(&bytes);
+        QVERIFY(device.open(QIODevice::ReadOnly));
+        int found = -1;
+        QCOMPARE(Stereo::jp2Size(device, &found), expected);
+        QCOMPARE(found, components);
+        QCOMPARE(device.pos(), 0);
+        // every cut and every changed byte is survived
+        for (qsizetype at = 0; at < bytes.size(); ++at) {
+            for (char value : {'\0', '\1', '\x7f', '\xff'}) {
+                QByteArray changed = bytes;
+                changed[at] = value;
+                QBuffer damaged(&changed);
+                QVERIFY(damaged.open(QIODevice::ReadOnly));
+                Stereo::jp2Size(damaged, &found);
+                Stereo::heifSampleBits(damaged);
+            }
+        }
     }
     // the primary picture, its tiles and its Exif block are all the file holds; anything a reader could take for a mark, a
     // second view or a depth map is left to the reader

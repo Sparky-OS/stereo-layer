@@ -103,7 +103,7 @@ public:
     // The person's acts; each keeps the choice of every file, says changed() for those that were kept and then failed(),
     // once for the act, for those that were not: one message with a line for each file (tell()). With several files selected
     // each one gets the act or is named with its reason, whatever the act (answers()); one that is as the person asked for it
-    // already (a swap in the wished state) needs no word.
+    // already (a swap in the wished state) needs no word. A file that is not there any more is named by every act.
     void choose(int index);
     void setSwapEyes(bool swap);
     // Keeps half (true) or full size views for every file whose views have a size to choose; one that has none (any more) is
@@ -133,19 +133,22 @@ private:
         QString path;
         QStringList names;
     };
-    // An act on the files of the list: the names of those it changed, the reasons it gave in the order of the files, and the
-    // files that are as the person asked for them already
+    // An act on the files of the list (listed), looked at when it starts: those that are there (files) and those that are not
+    // any more (gone); the names of those it changed, the reasons it gave in the order of the files, and the files that are
+    // as the person asked for them already
     struct Act {
-        QList<ActFile> files;
+        QList<ActFile> listed, files;
+        QSet<QString> gone;
         QStringList done;
         QList<Reason> reasons;
         QSet<QString> asAsked;
     };
     static QList<ActFile> actFiles(const QStringList &paths);
+    Act startAct() const;
     // The act's reasons and those of the files it left as they were without one: the rule every act has (filechoicelist.cpp)
-    QList<Reason> answers(const Act &act, const std::function<QString(const ActFile &)> &unchanged,
+    QList<Reason> answers(const Act &act, const QString &gone, const std::function<QString(const ActFile &)> &unchanged,
         const std::function<bool(const Picture::Options &)> &keptAsAsked) const;
-    void finish(const Act &act, const std::function<QString(const ActFile &)> &unchanged, const std::function<bool(const Picture::Options &)> &keptAsAsked);
+    void finish(const Act &act, const QString &gone, const std::function<QString(const ActFile &)> &unchanged, const std::function<bool(const Picture::Options &)> &keptAsAsked);
     // failed() for the whole act: the reasons, a line for each file, in one message
     void tell(const QList<Reason> &reasons);
     bool isVideo(const QString &file) const;

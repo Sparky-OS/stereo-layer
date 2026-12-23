@@ -98,7 +98,8 @@ std::optional<QByteArrayView> only(const QList<Box> &list, QByteArrayView type)
     return body;
 }
 
-QByteArray metaBox(QIODevice &device)
+// What the file's box of a type holds, in a file whose first box is first ('ftyp' of a HEIF, the signature of a JPEG 2000)
+QByteArray topBox(QIODevice &device, QByteArrayView first, QByteArrayView wanted)
 {
     const qint64 end = device.size();
     for (qint64 at = 0; at + 8 <= end;) {
@@ -110,7 +111,7 @@ QByteArray metaBox(QIODevice &device)
             return {};
         }
         const QByteArrayView type = QByteArrayView(start).sliced(4, 4);
-        if (at == 0 && (type != "ftyp" || start.size() < 12 || start.sliced(8, 4) == "avif" || start.sliced(8, 4) == "avis")) {
+        if (at == 0 && type != first) {
             return {};
         }
         quint64 size = qFromBigEndian<quint32>(start.constData());
@@ -124,7 +125,7 @@ QByteArray metaBox(QIODevice &device)
         if (size < quint64(head) || size > quint64(end - at)) {
             return {};
         }
-        if (type == "meta") {
+        if (type == wanted) {
             return qint64(size) <= metaLimit && device.seek(at + head) ? device.read(qint64(size) - head) : QByteArray();
         }
         at += qint64(size);
@@ -132,7 +133,20 @@ QByteArray metaBox(QIODevice &device)
     return {};
 }
 
-QSize sizeFromMeta(const QByteArray &meta)
+// The 'meta' box of a HEIF, of an AVIF too where asked
+QByteArray metaBox(QIODevice &device, bool avifToo = false)
+{
+    if (!avifToo) {
+        const QByteArray start = device.seek(0) ? device.read(12) : QByteArray();
+        if (start.endsWith("avif") || start.endsWith("avis")) {
+            return {};
+        }
+    }
+    return topBox(device, "ftyp", "meta");
+}
+
+// The properties of the primary picture, in their order; none where a box is damaged or a place names no property.
+QList<Box> primaryProperties(const QByteArray &meta)
 {
     // 'meta' is a full box: its version and flags stand before its boxes
     if (meta.size() < 4) {
@@ -155,8 +169,7 @@ QSize sizeFromMeta(const QByteArray &meta)
     if (!primary.good()) {
         return {};
     }
-    QSize size;
-    bool turned = false;
+    QList<Box> own;
     for (const Box &group : *groups) {
         if (group.type != "ipma") {
             continue;
@@ -178,27 +191,37 @@ QSize sizeFromMeta(const QByteArray &meta)
                 if (index > quint32(properties->size())) {
                     return {};
                 }
-                const Box &property = properties->at(index - 1);
-                if (property.type == "ispe") {
-                    Fields extents(property.body);
-                    extents.take(4);
-                    const quint32 width = extents.take(4);
-                    const quint32 height = extents.take(4);
-                    if (!extents.good() || size.isValid() || width == 0 || height == 0 || std::max(width, height) > quint32(std::numeric_limits<int>::max())) {
-                        return {};
-                    }
-                    size = QSize(int(width), int(height));
-                } else if (property.type == "irot") {
-                    if (property.body.isEmpty()) {
-                        return {};
-                    }
-                    turned ^= (uchar(property.body[0]) & 1) != 0;
-                } else if (property.type == "clap") {
-                    return {};
-                }
+                own.append(properties->at(index - 1));
             }
         }
         if (!fields.good()) {
+            return {};
+        }
+    }
+    return own;
+}
+
+QSize sizeFromMeta(const QByteArray &meta)
+{
+    QSize size;
+    bool turned = false;
+    const QList<Box> properties = primaryProperties(meta);
+    for (const Box &property : properties) {
+        if (property.type == "ispe") {
+            Fields extents(property.body);
+            extents.take(4);
+            const quint32 width = extents.take(4);
+            const quint32 height = extents.take(4);
+            if (!extents.good() || size.isValid() || width == 0 || height == 0 || std::max(width, height) > quint32(std::numeric_limits<int>::max())) {
+                return {};
+            }
+            size = QSize(int(width), int(height));
+        } else if (property.type == "irot") {
+            if (property.body.isEmpty()) {
+                return {};
+            }
+            turned ^= (uchar(property.body[0]) & 1) != 0;
+        } else if (property.type == "clap") {
             return {};
         }
     }
@@ -281,6 +304,59 @@ QSize heifShownSize(QIODevice &device)
     const QByteArray meta = metaBox(device);
     device.seek(kept);
     return sizeFromMeta(meta);
+}
+
+int heifSampleBits(QIODevice &device)
+{
+    const qint64 kept = device.pos();
+    const QByteArray meta = metaBox(device, true);
+    device.seek(kept);
+    int bits = 0;
+    const QList<Box> properties = primaryProperties(meta);
+    for (const Box &property : properties) {
+        Fields fields(property.body);
+        if (property.type == "pixi") {
+            fields.take(4);
+            bits = fields.take(1) > 0 ? int(fields.take(1)) : 0;
+        } else if (property.type == "colr" && fields.take(4) == qFromBigEndian<quint32>("nclx") && (fields.take(4), fields.take(2)) == 16) {
+            return 0;
+        }
+    }
+    return bits;
+}
+
+QSize jp2Size(QIODevice &device, int *components)
+{
+    const qint64 kept = device.pos();
+    const QByteArray start = device.seek(0) ? device.read(42) : QByteArray();
+    QSize size;
+    *components = 0;
+    if (Fields codestream(start); codestream.take(4) == 0xff4fff51) {
+        // Annex A.5.1: the marker's length and the capabilities, the grid's extent, the image's offset in it, the tiles, Csiz
+        codestream.take(4);
+        const quint32 right = codestream.take(4), bottom = codestream.take(4), left = codestream.take(4), top = codestream.take(4);
+        for (int k = 0; k < 4; ++k) {
+            codestream.take(4);
+        }
+        *components = int(codestream.take(2));
+        if (codestream.good() && right > left && bottom > top && std::max(right, bottom) <= quint32(std::numeric_limits<int>::max())) {
+            size = QSize(int(right - left), int(bottom - top));
+        }
+    } else {
+        const QByteArray header = topBox(device, "jP  ", "jp2h");
+        const auto parts = boxes(header);
+        const auto ihdr = parts ? only(*parts, "ihdr") : std::nullopt;
+        if (ihdr) {
+            Fields fields(*ihdr);
+            const quint32 height = fields.take(4), width = fields.take(4);
+            *components = int(fields.take(2));
+            if (fields.good() && width > 0 && height > 0 && std::max(width, height) <= quint32(std::numeric_limits<int>::max())) {
+                size = QSize(int(width), int(height));
+            }
+        }
+    }
+    device.seek(kept);
+    return size;
 }
 
 bool heifPictureAlone(QIODevice &device)
