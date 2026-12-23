@@ -164,12 +164,24 @@ msgid "The original picture could not be read completely."
 msgstr "원본 그림을 완전히 읽을 수 없습니다."
 
 msgctxt "Stereo::PictureSave|"
+msgid "This is a link to the picture, not the picture itself. Save the correction from the picture the link leads to."
+msgstr "이것은 그림에 대한 링크이며 그림 자체가 아닙니다. 링크가 가리키는 그림에서 보정을 저장하십시오."
+
+msgctxt "Stereo::PictureSave|"
+msgid "The file is read-only. Allow writing to it in its properties, then save again."
+msgstr "파일이 읽기 전용입니다. 파일의 속성에서 쓰기를 허용한 다음 다시 저장하십시오."
+
+msgctxt "Stereo::PictureSave|"
 msgid "Metadata-only save requires a regular file, not a symbolic link."
 msgstr "메타데이터만 저장하려면 심볼릭 링크가 아닌 일반 파일이 필요합니다."
 
 msgctxt "Stereo::PictureSave|"
 msgid "The JPEG segments or scan data are truncated or invalid."
 msgstr "JPEG 세그먼트 또는 스캔 데이터가 잘렸거나 올바르지 않습니다."
+
+msgctxt "Stereo::PictureSave|"
+msgid "The picture is stored turned or mirrored in the file, and a 3D mark saved into it would change how it is shown. Save the picture upright with a picture editor first, then save the correction."
+msgstr "그림이 파일에 회전되거나 뒤집힌 상태로 저장되어 있어, 3D 표시를 파일에 저장하면 보이는 모습이 달라집니다. 먼저 그림 편집기로 그림을 바로 세워 저장한 다음 보정을 저장하십시오."
 
 msgctxt "Stereo::PictureSave|"
 msgid "Lossless JPEG cannot yet be verified by the picture reader; the file was kept."
@@ -220,8 +232,24 @@ msgid "The original picture changed during the save; retry with the current file
 msgstr "저장하는 동안 원본 그림이 변경되었습니다. 현재 파일로 다시 시도하십시오."
 
 msgctxt "Stereo::PictureSave|"
+msgid "The file carries the correction now, but the correction kept for it could not be removed: %1. Until it is removed, the picture is shown with both, which exchanges swapped eyes once more. When it can be removed, choose \"Automatic\" and turn off \"Swap left and right eyes\" for this file in \"3D Input Format\"."
+msgstr "이제 파일에 보정이 담겼지만, 이 파일에 대해 보관된 보정을 제거할 수 없었습니다: %1. 제거될 때까지 그림은 두 보정이 모두 적용되어 표시되므로, 바꾼 왼쪽과 오른쪽 눈이 한 번 더 바뀝니다. 제거할 수 있게 되면 '3D 입력 형식'에서 이 파일에 '자동'을 선택하고 '왼쪽과 오른쪽 눈 바꾸기'를 끄십시오."
+
+msgctxt "Stereo::PictureSave|"
 msgid "MPO stores separate disparity views; it cannot describe the chosen packing or a monoscopic correction."
 msgstr "MPO는 시차가 있는 보기를 따로 저장하므로 선택한 배치나 모노 보정을 표현할 수 없습니다."
+
+msgctxt "Stereo::FileChoiceMenu|"
+msgid "%1 was not changed: it is shown flat here. If it holds two views, open it in a picture viewer or video player and choose there how they are arranged."
+msgstr "%1 파일은 변경되지 않았습니다: 여기서는 평면으로 표시됩니다. 두 뷰가 들어 있으면 그림 보기 프로그램이나 동영상 재생기에서 열고 거기에서 뷰의 배치를 선택하십시오."
+
+msgctxt "Stereo::FileChoiceMenu|"
+msgid "%1 was not changed: the file is not there any more."
+msgstr "%1 파일은 변경되지 않았습니다: 파일이 더 이상 원래 위치에 없습니다."
+
+msgctxt "Stereo::FileChoiceMenu|"
+msgid "The picture is not shown in 3D, so there is no 3D correction to write into it. If it holds two views, choose in \"3D Input Format\" how they are arranged, then save again."
+msgstr "이 그림은 3D로 표시되지 않으므로 파일에 기록할 3D 보정이 없습니다. 두 뷰가 들어 있으면 '3D 입력 형식'에서 뷰의 배치를 선택한 다음 다시 저장하십시오."
 
 msgctxt "Stereo::FileChoiceMenu|"
 msgid "3D Input Format"
@@ -355,13 +383,29 @@ msgctxt "Stereo::FileChoiceMenu|"
 msgid "%1 was not changed and its correction is kept: %2"
 msgstr "%1 파일은 변경되지 않았고 보정은 유지됩니다: %2"
 
+msgctxt "Stereo::FileChoiceMenu|"
+msgid "%1 was not changed: no 3D correction is kept for it, so there is nothing to save."
+msgstr "%1 파일은 변경되지 않았습니다: 이 파일에 대해 보관된 3D 보정이 없으므로 저장할 것이 없습니다."
+
 msgctxt "Stereo::Picture|"
 msgid "The choice for this file cannot be kept in %1: %2."
 msgstr "이 파일의 선택을 %1에 보관할 수 없습니다: %2."
 
 msgctxt "Stereo::Picture|"
+msgid "A choice cannot be kept for this file, because its name, or the name of a folder it is in, holds a line break. Rename it, then choose again."
+msgstr "이 파일의 이름이나 이 파일이 들어 있는 폴더 중 하나의 이름에 줄 바꿈이 있어 이 파일의 선택을 보관할 수 없습니다. 그 이름을 바꾼 다음 다시 선택하십시오."
+
+msgctxt "Stereo::Picture|"
+msgid "The choice for this file cannot be kept: %1."
+msgstr "이 파일의 선택을 보관할 수 없습니다: %1."
+
+msgctxt "Stereo::Picture|"
 msgid "This file has no 3D correction to save."
 msgstr "이 파일에는 저장할 3D 보정이 없습니다."
+
+msgctxt "Stereo::Picture|"
+msgid "A correction can be saved into JPEG, JPS, MPO and PNG pictures only, and this file has another format. To have it in a file, save a copy of the picture as JPEG or PNG, choose the correction for the copy and save it there."
+msgstr "보정은 JPEG, JPS, MPO, PNG 그림에만 저장할 수 있으며, 이 파일은 다른 형식입니다. 보정을 파일에 담으려면 그림의 복사본을 JPEG나 PNG로 저장하고, 복사본에 보정을 선택한 다음 거기에 저장하십시오."
 
 msgctxt "Stereo::Picture|"
 msgid "A correction can be saved into JPEG, JPS, MPO and PNG pictures only; this file has another format."
@@ -391,9 +435,65 @@ msgctxt "Stereo::FileChoiceMenu|"
 msgid "%1 (one view shown here)"
 msgstr "%1 (여기서는 한쪽 뷰만 표시)"
 
+msgctxt "Stereo::FileChoiceMenu|"
+msgid "%1 was not changed: this arrangement of the views is for videos only, and this file is a picture."
+msgstr "%1 파일은 변경되지 않았습니다: 이 뷰 배치는 동영상 전용이며, 이 파일은 그림입니다."
+
+msgctxt "Stereo::FileChoiceMenu|"
+msgid "The eyes of %1 were not swapped: it is set to \"Not 3D\". Choose in \"3D Input Format\" how its views are arranged, then swap them."
+msgstr "%1 파일의 왼쪽과 오른쪽 눈을 바꾸지 않았습니다: '3D 아님'으로 설정되어 있습니다. '3D 입력 형식'에서 뷰의 배치를 선택한 다음 왼쪽과 오른쪽 눈을 바꾸십시오."
+
+msgctxt "Stereo::FileChoiceMenu|"
+msgid "The eyes of %1 were not swapped: among several files, this program cannot tell whether it is shown in 3D. Swap them with only this file selected. (%2)"
+msgstr "%1 파일의 왼쪽과 오른쪽 눈을 바꾸지 않았습니다: 여러 파일을 선택한 상태에서는 이 파일이 3D로 표시되는지 이 프로그램이 알 수 없습니다. 이 파일만 선택한 상태에서 왼쪽과 오른쪽 눈을 바꾸십시오. (%2)"
+
+msgctxt "Stereo::FileChoiceMenu|"
+msgid "The eyes of %1 were not swapped: the file is not there any more."
+msgstr "%1 파일의 왼쪽과 오른쪽 눈을 바꾸지 않았습니다: 파일이 더 이상 원래 위치에 없습니다."
+
+msgctxt "Stereo::FileChoiceMenu|"
+msgid "The eyes of %1 were not swapped: it is shown flat here. If it holds two views, choose in \"3D Input Format\" how they are arranged, then swap them."
+msgstr "%1 파일의 왼쪽과 오른쪽 눈을 바꾸지 않았습니다: 여기서는 평면으로 표시됩니다. 두 뷰가 들어 있으면 '3D 입력 형식'에서 뷰의 배치를 선택한 다음 왼쪽과 오른쪽 눈을 바꾸십시오."
+
+msgctxt "Stereo::FileChoiceMenu|"
+msgid "The size of the views was not changed for %1. It can be chosen only for a picture without a 3D mark that is set to side by side or top and bottom in \"3D Input Format\"."
+msgstr "%1 파일의 뷰 크기는 변경되지 않았습니다. 크기는 3D 표시가 없고 '3D 입력 형식'에서 좌우 나란히 또는 상하로 설정된 그림에서만 선택할 수 있습니다."
+
+msgctxt "Stereo::FileChoiceMenu|"
+msgid "The size of the views was not changed for %1: the file is not there any more."
+msgstr "%1 파일의 뷰 크기는 변경되지 않았습니다: 파일이 더 이상 원래 위치에 없습니다."
+
+msgctxt "Stereo::FileChoiceMenu|"
+msgid "%1 was not changed: it has no 3D correction to save any more. Another program removed or saved it."
+msgstr "%1 파일은 변경되지 않았습니다: 저장할 3D 보정이 더 이상 없습니다. 다른 프로그램이 보정을 제거했거나 저장했습니다."
+
+msgctxt "Stereo::FileChoiceMenu|"
+msgid "A correction can be saved into pictures only, and this is a video. The correction kept for it still applies."
+msgstr "보정은 그림에만 저장할 수 있으며, 이것은 동영상입니다. 이 동영상에 대해 보관된 보정은 계속 적용됩니다."
+
 msgctxt "Stereo::Picture|"
 msgid "The 3D choice of this file could not follow it to %1: %2."
 msgstr "이 파일의 3D 선택을 %1(으)로 옮기지 못했습니다: %2."
+
+msgctxt "Stereo::Picture|"
+msgid "The picture could not be opened: %1"
+msgstr "이 그림을 열 수 없습니다: %1"
+
+msgctxt "Stereo::Picture|"
+msgid "The picture could not be read: %1 The file may be damaged."
+msgstr "이 그림을 읽을 수 없습니다: %1 파일이 손상되었을 수 있습니다."
+
+msgctxt "Stereo::Picture|"
+msgid "The picture, %1 by %2 pixels, is larger than this program can read. Save a smaller copy with a picture editor and use the copy."
+msgstr "이 그림(%1×%2픽셀)은 이 프로그램이 읽을 수 있는 크기보다 큽니다. 그림 편집기로 더 작은 복사본을 저장한 다음 그 복사본을 사용하십시오."
+
+msgctxt "Stereo::Picture|"
+msgid "The picture, %1 by %2 pixels, could not be read: it may be larger than this program can read, or the file may be damaged. If a picture editor opens the file, save a smaller copy there and use the copy."
+msgstr "이 그림(%1×%2픽셀)을 읽을 수 없습니다: 이 프로그램이 읽을 수 있는 크기보다 크거나 파일이 손상되었을 수 있습니다. 그림 편집기에서 파일이 열리면 거기에서 더 작은 복사본을 저장한 다음 그 복사본을 사용하십시오."
+
+msgctxt "Stereo::Picture|"
+msgid "The picture could not be read: it may be larger than this program can read, or the file may be damaged. If a picture editor opens the file, save a smaller copy there and use the copy."
+msgstr "이 그림을 읽을 수 없습니다: 이 프로그램이 읽을 수 있는 크기보다 크거나 파일이 손상되었을 수 있습니다. 그림 편집기에서 파일이 열리면 거기에서 더 작은 복사본을 저장한 다음 그 복사본을 사용하십시오."
 
 msgctxt "Stereo::FileChoiceMoves|"
 msgid "The 3D choice of a file cannot follow the file when it is renamed or moved: the session bus cannot be reached (%1)."
@@ -486,6 +586,11 @@ msgstr "전체 크기 뷰"
 msgctxt "Stereo::FileChoiceMenu|"
 msgid "Half size views were squeezed into one picture's frame, as a 3D television or a game saves them, and each is shown at the frame's shape; full size views are whole pictures, each shown at its own shape. The size is guessed from the picture's shape; the choice is kept with the program's own state: the file is not changed."
 msgstr "절반 크기 뷰는 3D TV나 게임이 저장하는 방식대로 그림 한 장의 틀에 눌려 들어가 있으며, 각각 그 틀의 모양으로 표시됩니다. 전체 크기 뷰는 각각 온전한 그림이며 저마다의 모양으로 표시됩니다. 크기는 그림의 모양으로 추정합니다. 선택은 프로그램 자체의 상태에 보관되며 파일은 변경되지 않습니다."
+
+msgctxt "Stereo::FileChoiceMenu|"
+msgid "%n more files were not changed either. Select fewer files to read the reason for each."
+msgid_plural "%n more files were not changed either. Select fewer files to read the reason for each."
+msgstr[0] "그 밖의 파일 %n개도 변경되지 않았습니다. 각각의 이유를 읽으려면 파일을 더 적게 선택하십시오."
 
 msgctxt "Stereo::PictureSave|"
 msgid "This picture's views are half size, and the 3D mark this save writes cannot say so: saved into the file, each view would be shown squeezed. The correction stays kept for this file."

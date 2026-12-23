@@ -164,12 +164,24 @@ msgid "The original picture could not be read completely."
 msgstr "無法完整讀取原始圖片。"
 
 msgctxt "Stereo::PictureSave|"
+msgid "This is a link to the picture, not the picture itself. Save the correction from the picture the link leads to."
+msgstr "這是指向圖片的連結，而不是圖片本身。請在連結指向的圖片上儲存校正。"
+
+msgctxt "Stereo::PictureSave|"
+msgid "The file is read-only. Allow writing to it in its properties, then save again."
+msgstr "該檔案是唯讀的。請在其屬性中允許寫入，然後重新儲存。"
+
+msgctxt "Stereo::PictureSave|"
 msgid "Metadata-only save requires a regular file, not a symbolic link."
 msgstr "僅儲存中繼資料需要一般檔案，不能使用符號連結。"
 
 msgctxt "Stereo::PictureSave|"
 msgid "The JPEG segments or scan data are truncated or invalid."
 msgstr "JPEG 區段或掃描資料已截斷或無效。"
+
+msgctxt "Stereo::PictureSave|"
+msgid "The picture is stored turned or mirrored in the file, and a 3D mark saved into it would change how it is shown. Save the picture upright with a picture editor first, then save the correction."
+msgstr "這張圖片在檔案中是以旋轉或鏡像方式儲存的，將 3D 標記儲存到檔案中會改變它的顯示效果。請先用圖片編輯器將圖片轉正後儲存，然後再儲存校正。"
 
 msgctxt "Stereo::PictureSave|"
 msgid "Lossless JPEG cannot yet be verified by the picture reader; the file was kept."
@@ -220,8 +232,24 @@ msgid "The original picture changed during the save; retry with the current file
 msgstr "原始圖片在儲存期間變更；請使用目前檔案重試。"
 
 msgctxt "Stereo::PictureSave|"
+msgid "The file carries the correction now, but the correction kept for it could not be removed: %1. Until it is removed, the picture is shown with both, which exchanges swapped eyes once more. When it can be removed, choose \"Automatic\" and turn off \"Swap left and right eyes\" for this file in \"3D Input Format\"."
+msgstr "檔案現在帶有校正，但為它保留的校正無法移除：%1。在移除之前，圖片顯示時會同時套用這兩個校正，使已交換的左右眼再交換一次。等到可以移除時，請在「3D 輸入格式」中為此檔案選擇「自動」，並關閉「交換左右眼」。"
+
+msgctxt "Stereo::PictureSave|"
 msgid "MPO stores separate disparity views; it cannot describe the chosen packing or a monoscopic correction."
 msgstr "MPO 儲存獨立的視差檢視，無法描述所選配置或單視圖修正。"
+
+msgctxt "Stereo::FileChoiceMenu|"
+msgid "%1 was not changed: it is shown flat here. If it holds two views, open it in a picture viewer or video player and choose there how they are arranged."
+msgstr "%1 未被變更：它在此處以平面顯示。如果它包含兩個視圖，請在圖片檢視器或影片播放器中開啟它，並在那裡選擇視圖的配置。"
+
+msgctxt "Stereo::FileChoiceMenu|"
+msgid "%1 was not changed: the file is not there any more."
+msgstr "%1 未被變更：該檔案已不在原來的位置。"
+
+msgctxt "Stereo::FileChoiceMenu|"
+msgid "The picture is not shown in 3D, so there is no 3D correction to write into it. If it holds two views, choose in \"3D Input Format\" how they are arranged, then save again."
+msgstr "這張圖片未以 3D 顯示，因此沒有可寫入其中的 3D 校正。如果它包含兩個視圖，請在「3D 輸入格式」中選擇視圖的配置，然後重新儲存。"
 
 msgctxt "Stereo::FileChoiceMenu|"
 msgid "3D Input Format"
@@ -355,13 +383,29 @@ msgctxt "Stereo::FileChoiceMenu|"
 msgid "%1 was not changed and its correction is kept: %2"
 msgstr "%1 未被變更,其校正仍然保留:%2"
 
+msgctxt "Stereo::FileChoiceMenu|"
+msgid "%1 was not changed: no 3D correction is kept for it, so there is nothing to save."
+msgstr "%1 未被變更：沒有為它保留任何 3D 校正，因此沒有可儲存的內容。"
+
 msgctxt "Stereo::Picture|"
 msgid "The choice for this file cannot be kept in %1: %2."
 msgstr "無法將此檔案的選擇保存到 %1:%2。"
 
 msgctxt "Stereo::Picture|"
+msgid "A choice cannot be kept for this file, because its name, or the name of a folder it is in, holds a line break. Rename it, then choose again."
+msgstr "無法為此檔案保存選擇，因為它的名稱或其所在的某個資料夾的名稱中含有換行字元。請變更該名稱，然後重新選擇。"
+
+msgctxt "Stereo::Picture|"
+msgid "The choice for this file cannot be kept: %1."
+msgstr "無法保存此檔案的選擇：%1。"
+
+msgctxt "Stereo::Picture|"
 msgid "This file has no 3D correction to save."
 msgstr "此檔案沒有可儲存的 3D 校正。"
+
+msgctxt "Stereo::Picture|"
+msgid "A correction can be saved into JPEG, JPS, MPO and PNG pictures only, and this file has another format. To have it in a file, save a copy of the picture as JPEG or PNG, choose the correction for the copy and save it there."
+msgstr "校正只能儲存到 JPEG、JPS、MPO 和 PNG 圖片中，而此檔案是其他格式。若要讓檔案帶有校正，請將圖片另存為 JPEG 或 PNG 格式的副本，為該副本選擇校正，然後將校正儲存到該副本中。"
 
 msgctxt "Stereo::Picture|"
 msgid "A correction can be saved into JPEG, JPS, MPO and PNG pictures only; this file has another format."
@@ -391,9 +435,65 @@ msgctxt "Stereo::FileChoiceMenu|"
 msgid "%1 (one view shown here)"
 msgstr "%1(此處顯示一個視圖)"
 
+msgctxt "Stereo::FileChoiceMenu|"
+msgid "%1 was not changed: this arrangement of the views is for videos only, and this file is a picture."
+msgstr "%1 未被變更：這種視圖配置僅用於影片，而此檔案是圖片。"
+
+msgctxt "Stereo::FileChoiceMenu|"
+msgid "The eyes of %1 were not swapped: it is set to \"Not 3D\". Choose in \"3D Input Format\" how its views are arranged, then swap them."
+msgstr "%1 的左右眼未被交換：它被設為「非 3D」。請在「3D 輸入格式」中選擇視圖的配置，然後交換左右眼。"
+
+msgctxt "Stereo::FileChoiceMenu|"
+msgid "The eyes of %1 were not swapped: among several files, this program cannot tell whether it is shown in 3D. Swap them with only this file selected. (%2)"
+msgstr "%1 的左右眼未被交換：在選取多個檔案時，本程式無法判斷它是否以 3D 顯示。請只選取此檔案後交換左右眼。（%2）"
+
+msgctxt "Stereo::FileChoiceMenu|"
+msgid "The eyes of %1 were not swapped: the file is not there any more."
+msgstr "%1 的左右眼未被交換：該檔案已不在原來的位置。"
+
+msgctxt "Stereo::FileChoiceMenu|"
+msgid "The eyes of %1 were not swapped: it is shown flat here. If it holds two views, choose in \"3D Input Format\" how they are arranged, then swap them."
+msgstr "%1 的左右眼未被交換：它在此處以平面顯示。如果它包含兩個視圖，請在「3D 輸入格式」中選擇視圖的配置，然後交換左右眼。"
+
+msgctxt "Stereo::FileChoiceMenu|"
+msgid "The size of the views was not changed for %1. It can be chosen only for a picture without a 3D mark that is set to side by side or top and bottom in \"3D Input Format\"."
+msgstr "%1 的視圖尺寸未被變更。只有不帶 3D 標記、且在「3D 輸入格式」中設為左右並排或上下排列的圖片才能選擇視圖尺寸。"
+
+msgctxt "Stereo::FileChoiceMenu|"
+msgid "The size of the views was not changed for %1: the file is not there any more."
+msgstr "%1 的視圖尺寸未被變更：該檔案已不在原來的位置。"
+
+msgctxt "Stereo::FileChoiceMenu|"
+msgid "%1 was not changed: it has no 3D correction to save any more. Another program removed or saved it."
+msgstr "%1 未被變更：它已沒有可儲存的 3D 校正。另一個程式已移除或儲存了該校正。"
+
+msgctxt "Stereo::FileChoiceMenu|"
+msgid "A correction can be saved into pictures only, and this is a video. The correction kept for it still applies."
+msgstr "校正只能儲存到圖片中，而這是一部影片。為它保留的校正仍然有效。"
+
 msgctxt "Stereo::Picture|"
 msgid "The 3D choice of this file could not follow it to %1: %2."
 msgstr "此檔案的 3D 選擇未能隨檔案移到 %1:%2。"
+
+msgctxt "Stereo::Picture|"
+msgid "The picture could not be opened: %1"
+msgstr "這張圖片無法開啟：%1"
+
+msgctxt "Stereo::Picture|"
+msgid "The picture could not be read: %1 The file may be damaged."
+msgstr "這張圖片無法讀取：%1 檔案可能已損毀。"
+
+msgctxt "Stereo::Picture|"
+msgid "The picture, %1 by %2 pixels, is larger than this program can read. Save a smaller copy with a picture editor and use the copy."
+msgstr "這張圖片（%1×%2 像素）超出了本程式可讀取的大小。請用圖片編輯器儲存一個較小的副本，然後使用該副本。"
+
+msgctxt "Stereo::Picture|"
+msgid "The picture, %1 by %2 pixels, could not be read: it may be larger than this program can read, or the file may be damaged. If a picture editor opens the file, save a smaller copy there and use the copy."
+msgstr "這張圖片（%1×%2 像素）無法讀取：它可能超出了本程式可讀取的大小，或者檔案可能已損毀。如果圖片編輯器能開啟該檔案，請在其中儲存一個較小的副本，然後使用該副本。"
+
+msgctxt "Stereo::Picture|"
+msgid "The picture could not be read: it may be larger than this program can read, or the file may be damaged. If a picture editor opens the file, save a smaller copy there and use the copy."
+msgstr "這張圖片無法讀取：它可能超出了本程式可讀取的大小，或者檔案可能已損毀。如果圖片編輯器能開啟該檔案，請在其中儲存一個較小的副本，然後使用該副本。"
 
 msgctxt "Stereo::FileChoiceMoves|"
 msgid "The 3D choice of a file cannot follow the file when it is renamed or moved: the session bus cannot be reached (%1)."
@@ -486,6 +586,11 @@ msgstr "全尺寸視圖"
 msgctxt "Stereo::FileChoiceMenu|"
 msgid "Half size views were squeezed into one picture's frame, as a 3D television or a game saves them, and each is shown at the frame's shape; full size views are whole pictures, each shown at its own shape. The size is guessed from the picture's shape; the choice is kept with the program's own state: the file is not changed."
 msgstr "半尺寸視圖被壓縮在一張圖片的畫幅中，就像 3D 電視或遊戲儲存的那樣，每個視圖都按畫幅的形狀顯示；全尺寸視圖是完整的圖片，每個視圖按其自身的形狀顯示。尺寸根據圖片的形狀推測；此選擇保存在程式自身的狀態中：檔案不會被變更。"
+
+msgctxt "Stereo::FileChoiceMenu|"
+msgid "%n more files were not changed either. Select fewer files to read the reason for each."
+msgid_plural "%n more files were not changed either. Select fewer files to read the reason for each."
+msgstr[0] "另有 %n 個檔案也未被變更。請少選一些檔案，以查看每個檔案的原因。"
 
 msgctxt "Stereo::PictureSave|"
 msgid "This picture's views are half size, and the 3D mark this save writes cannot say so: saved into the file, each view would be shown squeezed. The correction stays kept for this file."
