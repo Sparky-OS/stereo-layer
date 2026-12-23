@@ -752,13 +752,14 @@ Extent extentOf(const QString &path, const QByteArray &knownFormat)
 {
     // The size and the depth come from the header, read anew: after a read that failed, a format's reader may have neither
     // left (Qt's PNG reader, row 1316)
-    QImageReader header(path, knownFormat);
-    const QByteArray format = header.format();
+    const QByteArray format = knownFormat.isEmpty() ? QImageReader(path).format() : knownFormat;
+    // Qt's XBM reader decodes the picture to say that it is one, so one that is refused is no picture to it: asked by its name
+    QImageReader header(path, format.isEmpty() ? QFileInfo(path).suffix().toLatin1().toLower() : format);
     QFile file(path);
     if (!file.open(QIODevice::ReadOnly)) {
         return {};
     }
-    if (format == "heif" || format == "heic") {
+    if (format == "heif" || format == "heic" || format == "hej2" || format == "avci") { // one reader, four names
         // This reader decodes to say its size, and says none of a picture it refuses. Its library counts its own planes beside
         // the picture it gives (37 to 53 bits a pixel for 8 bits a sample, 73 to 105 for more), so the most is twice the least.
         const QSize size = heifShownSize(file);

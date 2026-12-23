@@ -512,7 +512,7 @@ private Q_SLOTS:
         QTest::addColumn<QByteArray>("format");
         QTest::addColumn<QImage::Format>("pixels");
         QTest::addColumn<QSize>("size");
-        QTest::addColumn<int>("rest"); // what a damaged copy keeps, in bytes, 0: half
+        QTest::addColumn<int>("rest"); // what a damaged copy keeps, in bytes, 0: half, -1: no such copy
         QTest::newRow("PNG, 8 bits") << QByteArray("png") << QImage::Format_RGB32 << QSize(1200, 400) << 0;
         QTest::newRow("PNG, 16 bits") << QByteArray("png") << QImage::Format_RGBX64 << QSize(640, 256) << 0;
         QTest::newRow("JPEG") << QByteArray("jpg") << QImage::Format_RGB32 << QSize(1200, 400) << 300;
@@ -533,6 +533,7 @@ private Q_SLOTS:
         QTest::newRow("HEIC, 8 bits") << QByteArray("heic") << QImage::Format_RGB32 << QSize(1200, 400) << 0;
         QTest::newRow("JPEG XL, 8 bits") << QByteArray("jxl") << QImage::Format_RGB32 << QSize(1200, 400) << 0;
         QTest::newRow("JPEG 2000, colour") << QByteArray("jp2") << QImage::Format_RGB32 << QSize(400, 240) << 0;
+        QTest::newRow("XBM, one bit, its reader knows it by a decode") << QByteArray("xbm") << QImage::Format_MonoLSB << QSize(1200, 400) << -1;
         QTest::newRow("JPEG 2000, a bare codestream") << QByteArray("j2k") << QImage::Format_RGB32 << QSize(400, 240) << 0;
     }
     void tooLargeOrDamaged()
@@ -565,6 +566,9 @@ private Q_SLOTS:
         }
         QImageReader::setAllocationLimit(limit);
         QVERIFY(!Picture::load(path, {}, OutputMode::Stereo, &problem).original.isNull());
+        if (rest < 0) { // Qt's XBM reader takes one that is cut short
+            return;
+        }
         // the same file cut short, within the limit
         QVERIFY(QFile::resize(path, rest ? rest : QFileInfo(path).size() / 2));
         QVERIFY(Picture::load(path, {}, OutputMode::Stereo, &problem).original.isNull());
@@ -634,6 +638,26 @@ private Q_SLOTS:
 
     // A HEIC and a JPEG 2000 cut within the boxes that say their size: nobody says it, so neither cause is named alone (row
     // 1316, continuation 11)
+    // The HEIF reader names a file by its brand; one with JPEG 2000's brand ("hej2" to Qt) is told by the same boxes
+    void largeHeifOfAnotherBrand()
+    {
+        if (!QImageReader::supportedImageFormats().contains("hej2")) {
+            QSKIP("libheif's JPEG 2000 decoder (libheif-plugin-j2kdec) is needed");
+        }
+        const QString path = dir.filePath(QStringLiteral("brand.heic"));
+        QVERIFY(realPair().scaled(1200, 400).save(path));
+        QFile file(path);
+        QVERIFY(file.open(QIODevice::ReadWrite) && file.seek(8) && file.write("j2ki") == 4);
+        file.close();
+        QCOMPARE(QImageReader(path).format(), QByteArray("hej2"));
+        const int limit = QImageReader::allocationLimit();
+        const auto back = qScopeGuard([limit] { QImageReader::setAllocationLimit(limit); });
+        QImageReader::setAllocationLimit(1);
+        QString problem;
+        QVERIFY(Picture::load(path, {}, OutputMode::Stereo, &problem).original.isNull());
+        QVERIFY2(problem.startsWith(QStringLiteral("The picture, 1200 by 400 pixels, is larger than this program can read.")), qPrintable(problem));
+    }
+
     void noSizeSaid_data()
     {
         QTest::addColumn<QByteArray>("format");
