@@ -82,13 +82,14 @@ public:
     // The same two, saying why there is no picture: where the file cannot be opened or decoded (Qt's allocation limit, a damaged file)
     // the result is empty, as from the two above, and problem says why in a sentence for the person, in their language. It
     // names no file, the program that shows it does. The sentence is one of three: the picture's size, where it is more than the
-    // program's allocation limit at the least its reader counts; the reader's reason and that the file may be damaged, where it
-    // fits at the most its reader counts; and, between the two or where nobody says the size, that it may be either. The two
-    // counts are one where the reader says the depth, and for WebP, GIF, JPS and MPO (8 bits a sample) and AVIF and JPEG 2000
-    // (from their boxes); they differ for HEIF, JPEG XL, DDS, XCF and camera raw. A Krita or an OpenRaster file says no size,
-    // and a HEIF of more than 16 MiB may be more than its decoder takes: those may be either. The layer also writes a warning
-    // in the org.sparky.stereo.picture category, with the path, the size and the limit. problem is empty when there is a picture. No reduced picture is handed over in its place
-    // (row 1316). An unmarked picture is judged and handed over as it is shown, after the file's own orientation (row 1318).
+    // program's allocation limit at the least its reader counts; the reader's reason and that the file may be damaged, where the
+    // count is stated and the picture fits at it, or the program has no limit; and, under a limit, that it may be either, where
+    // the picture fits at the least and nobody states the most, or the size. Stated is a count that Qt gives (the reader says a
+    // pixel format), the format fixes (WebP, GIF, JPS and MPO: 8 bits a sample; DDS: 128 bits a pixel at the most) or the file's
+    // boxes give (JPEG 2000's components); HEIF, AVIF, JPEG XL, XCF, Krita, OpenRaster and camera raw state none. A file whose header
+    // its reader cannot read, where that reader says size and depth of its files (TIFF, JPEG), is damaged. The layer also
+    // writes a warning in the org.sparky.stereo.picture category, with the path, the size and the limit. problem is
+    // empty when there is a picture. No reduced picture is handed over in its place (row 1316). An unmarked picture is judged and handed over as it is shown, after the file's own orientation (row 1318).
     static Picture load(const QString &path, const Options &options, OutputMode output, QString *problem);
     static Picture load(const QString &path, const Options &options, const DepthOptions &depthOptions, DepthPicture depthPicture, OutputMode output,
         QString *problem);

@@ -122,6 +122,13 @@ bool writeLayered(const QString &path, const QByteArray &format, const QImage &p
     return file.open(QIODevice::WriteOnly) && file.write(zip + directory + end) == zip.size() + directory.size() + end.size();
 }
 
+// the sentence that is true of a picture too large and of a damaged one, with the picture's size where its file says it
+QString eitherWay(const QSize &size)
+{
+    return (size.isValid() ? QStringLiteral("The picture, %1 by %2 pixels, could not be read: ").arg(size.width()).arg(size.height()) : QStringLiteral("The picture could not be read: "))
+        + QStringLiteral("it may be larger than this program can read, or the file may be damaged. If a picture editor opens the file, save a smaller copy there and use the copy.");
+}
+
 // the orientations that turn a picture a quarter (EXIF and JPEG XL 5 to 8) as Qt's readers name them (Qt's JPEG reader:
 // 5 transposes, which Qt calls a flip then a quarter turn; 7 transverses, a mirror then a quarter turn)
 QImageIOHandler::Transformations orientationTurn(int orientation)
@@ -512,7 +519,7 @@ private Q_SLOTS:
         QTest::addColumn<QByteArray>("format");
         QTest::addColumn<QImage::Format>("pixels");
         QTest::addColumn<QSize>("size");
-        QTest::addColumn<int>("rest"); // what a damaged copy keeps, in bytes, 0: half, -1: no such copy
+        QTest::addColumn<int>("rest"); // what a damaged copy keeps, in bytes, 0: half, -1: no such copy, -2: half, told as either (nobody states its count)
         QTest::newRow("PNG, 8 bits") << QByteArray("png") << QImage::Format_RGB32 << QSize(1200, 400) << 0;
         QTest::newRow("PNG, 16 bits") << QByteArray("png") << QImage::Format_RGBX64 << QSize(640, 256) << 0;
         QTest::newRow("JPEG") << QByteArray("jpg") << QImage::Format_RGB32 << QSize(1200, 400) << 300;
@@ -527,11 +534,11 @@ private Q_SLOTS:
         QTest::newRow("TIFF, grey") << QByteArray("tif") << QImage::Format_Grayscale8 << QSize(1200, 400) << 0;
         // KImageFormats' readers that say no depth, or no size of a picture they refuse: the file's own boxes say them (JPEG
         // 2000's reader counts 32 bits for every component)
-        QTest::newRow("AVIF, 16 bits") << QByteArray("avif") << QImage::Format_RGBX64 << QSize(640, 256) << 0;
-        QTest::newRow("AVIF, 8 bits") << QByteArray("avif") << QImage::Format_RGB32 << QSize(1200, 400) << 0;
-        QTest::newRow("HEIC, 16 bits") << QByteArray("heic") << QImage::Format_RGBX64 << QSize(640, 256) << 0;
-        QTest::newRow("HEIC, 8 bits") << QByteArray("heic") << QImage::Format_RGB32 << QSize(1200, 400) << 0;
-        QTest::newRow("JPEG XL, 8 bits") << QByteArray("jxl") << QImage::Format_RGB32 << QSize(1200, 400) << 0;
+        QTest::newRow("AVIF, 16 bits") << QByteArray("avif") << QImage::Format_RGBX64 << QSize(640, 256) << -2;
+        QTest::newRow("AVIF, 8 bits") << QByteArray("avif") << QImage::Format_RGB32 << QSize(1200, 400) << -2;
+        QTest::newRow("HEIC, 16 bits") << QByteArray("heic") << QImage::Format_RGBX64 << QSize(640, 256) << -2;
+        QTest::newRow("HEIC, 8 bits") << QByteArray("heic") << QImage::Format_RGB32 << QSize(1200, 400) << -2;
+        QTest::newRow("JPEG XL, 8 bits") << QByteArray("jxl") << QImage::Format_RGB32 << QSize(1200, 400) << -2;
         QTest::newRow("JPEG 2000, colour") << QByteArray("jp2") << QImage::Format_RGB32 << QSize(400, 240) << 0;
         QTest::newRow("XBM, one bit, its reader knows it by a decode") << QByteArray("xbm") << QImage::Format_MonoLSB << QSize(1200, 400) << -1;
         QTest::newRow("JPEG 2000, a bare codestream") << QByteArray("j2k") << QImage::Format_RGB32 << QSize(400, 240) << 0;
@@ -566,17 +573,21 @@ private Q_SLOTS:
         }
         QImageReader::setAllocationLimit(limit);
         QVERIFY(!Picture::load(path, {}, OutputMode::Stereo, &problem).original.isNull());
-        if (rest < 0) { // Qt's XBM reader takes one that is cut short
+        if (rest == -1) { // Qt's XBM reader takes one that is cut short
             return;
         }
         // the same file cut short, within the limit
-        QVERIFY(QFile::resize(path, rest ? rest : QFileInfo(path).size() / 2));
+        QVERIFY(QFile::resize(path, rest > 0 ? rest : QFileInfo(path).size() / 2));
         QVERIFY(Picture::load(path, {}, OutputMode::Stereo, &problem).original.isNull());
-        QVERIFY2(problem.startsWith(QStringLiteral("The picture could not be read: ")) && problem.endsWith(QStringLiteral(". The file may be damaged.")), qPrintable(problem));
+        if (rest == -2) {
+            QCOMPARE(problem, eitherWay(format == "avif" ? QSize() : size)); // the AVIF reader parses the whole file before it says a size
+        } else {
+            QVERIFY2(problem.startsWith(QStringLiteral("The picture could not be read: ")) && problem.endsWith(QStringLiteral(". The file may be damaged.")), qPrintable(problem));
+        }
     }
 
-    // Where neither the reader nor the file's boxes say the depth, or a reader counts more than the picture it gives, one
-    // sentence is true either way (row 1316, continuation 11): a good picture this program cannot take is never told as
+    // Where nobody states what a reader counts, or its most is more than the limit, one sentence is true either way (row
+    // 1316, continuations 11 and 12): a good picture this program cannot take is never told as
     // damaged alone, and a damaged one that fits is never told as too large alone. The same files cut short at the same limit
     // get the same sentence, and a damaged picture whose depth is known and that fits is told as damaged, also where it is
     // more than half the limit (at 32 bits a pixel; a minimum of 64 would call it too large).
@@ -597,9 +608,9 @@ private Q_SLOTS:
         QTest::newRow("PNG") << QByteArray("png") << QImage::Format_RGB32 << QSize(480, 400) << 0 << true << false;
         QTest::newRow("JPEG") << QByteArray("jpg") << QImage::Format_RGB32 << QSize(480, 400) << 300 << true << false;
         QTest::newRow("WebP") << QByteArray("webp") << QImage::Format_RGB32 << QSize(480, 400) << 0 << true << false;
-        QTest::newRow("AVIF, 8 bits") << QByteArray("avif") << QImage::Format_RGB32 << QSize(480, 400) << 0 << true << false;
+        QTest::newRow("AVIF, 8 bits") << QByteArray("avif") << QImage::Format_RGB32 << QSize(480, 400) << 0 << true << true;
         QTest::newRow("JPEG 2000, grey") << QByteArray("jp2") << QImage::Format_Grayscale8 << QSize(480, 400) << 0 << true << false;
-        QTest::newRow("HEIC, 8 bits, small") << QByteArray("heic") << QImage::Format_RGB32 << QSize(320, 200) << 0 << true << false;
+        QTest::newRow("HEIC, 8 bits, small") << QByteArray("heic") << QImage::Format_RGB32 << QSize(320, 200) << 0 << true << true;
     }
     void largerOrDamaged()
     {
@@ -621,23 +632,19 @@ private Q_SLOTS:
         const int limit = QImageReader::allocationLimit();
         const auto back = qScopeGuard([limit] { QImageReader::setAllocationLimit(limit); });
         QImageReader::setAllocationLimit(1);
-        const QString said = (format == "kra" || format == "ora" ? QStringLiteral("The picture could not be read: ")
-                                                                  : QStringLiteral("The picture, %1 by %2 pixels, could not be read: ").arg(size.width()).arg(size.height()))
-            + QStringLiteral("it may be larger than this program can read, or the file may be damaged. If a picture editor opens the file, save a smaller copy there and use the copy.");
+        const QString said = eitherWay(format == "kra" || format == "ora" ? QSize() : size);
         QString problem;
         QCOMPARE(!Picture::load(path, {}, OutputMode::Stereo, &problem).original.isNull(), reads);
         QCOMPARE(problem, reads ? QString() : said);
         QVERIFY(QFile::resize(path, rest ? rest : QFileInfo(path).size() / 2));
         QVERIFY(Picture::load(path, {}, OutputMode::Stereo, &problem).original.isNull());
         if (either) {
-            QCOMPARE(problem, said);
+            QCOMPARE(problem, format == "avif" ? eitherWay(QSize()) : said); // the AVIF reader parses the whole file before it says a size
         } else {
             QVERIFY2(problem.startsWith(QStringLiteral("The picture could not be read: ")) && problem.endsWith(QStringLiteral(" The file may be damaged.")), qPrintable(problem));
         }
     }
 
-    // A HEIC and a JPEG 2000 cut within the boxes that say their size: nobody says it, so neither cause is named alone (row
-    // 1316, continuation 11)
     // The HEIF reader names a file by its brand; one with JPEG 2000's brand ("hej2" to Qt) is told by the same boxes
     void largeHeifOfAnotherBrand()
     {
@@ -658,27 +665,120 @@ private Q_SLOTS:
         QVERIFY2(problem.startsWith(QStringLiteral("The picture, 1200 by 400 pixels, is larger than this program can read.")), qPrintable(problem));
     }
 
-    // The HEVC decoder of the HEIF reader takes no coded picture of more than 16 MiB, so a file that is larger than that may be
-    // good (measured: 5000x4000 at quality 95, 26.8 MB, which FFmpeg reads), and one that is not is told as damaged
-    void heicOfMoreBytesThanItsDecoderTakes()
+    // A count that was measured is no bound (row 1316, continuation 12): each of these good pictures fits the limit at the size
+    // and the depth its file says, and its reader refuses it, since it counts more: planes of full chroma, a layer or a frame
+    // larger than the canvas, the picture before its clean aperture. Read without a limit, never told as damaged alone under
+    // one; and the same file cut short is told either way too (autotests/unsettled/README.md).
+    void countStatedByNobody_data()
     {
-        const QString path = dir.filePath(QStringLiteral("bytes.heic"));
-        QVERIFY(realPair().scaled(480, 200).save(path));
-        // damaged in its coded picture alone, so that zeros after its end change nothing
-        QFile file(path);
-        QVERIFY(file.open(QIODevice::ReadWrite));
-        const qint64 data = file.readAll().indexOf("mdat") + 4;
-        QVERIFY(data > 4 && file.seek(data) && file.write(QByteArray(file.size() - data, char(0xff))) > 0);
-        file.close();
+        QTest::addColumn<QString>("name");
+        QTest::addColumn<QSize>("size");
+        QTest::newRow("HEIC, 4:4:4") << QStringLiteral("heic-chroma-444.heic") << QSize(400, 320);
+        QTest::newRow("XCF, a layer larger than the canvas") << QStringLiteral("xcf-layer-larger-than-canvas.xcf") << QSize(320, 200);
+        QTest::newRow("AVIF, a clean aperture") << QStringLiteral("avif-clean-aperture.avif") << QSize(320, 200);
+        QTest::newRow("JPEG XL, a frame larger than the canvas") << QStringLiteral("jxl-frame-larger-than-canvas.jxl") << QSize(320, 200);
+    }
+    void countStatedByNobody()
+    {
+        QFETCH(QString, name);
+        QFETCH(QSize, size);
+        const QString path = dir.filePath(name);
+        QVERIFY(QFile::copy(QStringLiteral(UNSETTLED_DIR "/") + name, path) && QFile::setPermissions(path, QFile::ReadOwner | QFile::WriteOwner));
+        const int limit = QImageReader::allocationLimit();
+        const auto back = qScopeGuard([limit] { QImageReader::setAllocationLimit(limit); });
         QString problem;
+        QCOMPARE(Picture::load(path, {}, OutputMode::Stereo, &problem).original.size(), size); // a good picture
+        QImageReader::setAllocationLimit(1);
         QVERIFY(Picture::load(path, {}, OutputMode::Stereo, &problem).original.isNull());
-        QVERIFY2(problem.endsWith(QStringLiteral(" The file may be damaged.")), qPrintable(problem));
-        QVERIFY(QFile::resize(path, 16 * 1024 * 1024 + 1));
+        QCOMPARE(problem, eitherWay(size));
+        QVERIFY(QFile::resize(path, QFileInfo(path).size() * 6 / 10));
         QVERIFY(Picture::load(path, {}, OutputMode::Stereo, &problem).original.isNull());
-        QCOMPARE(problem,
-            QStringLiteral("The picture, 480 by 200 pixels, could not be read: it may be larger than this program can read, or the file may be damaged. If a picture editor opens the file, save a smaller copy there and use the copy."));
+        QCOMPARE(problem, eitherWay(name.endsWith(QStringLiteral(".avif")) ? QSize() : size)); // its reader parses the whole file before it says a size
     }
 
+    // A HEIC that does not say its depth ("pixi" is not there) is unsettled like the others: a damaged one that fits is told so
+    void heicWithoutItsDepth()
+    {
+        const QString path = dir.filePath(QStringLiteral("no-pixi.heic"));
+        QVERIFY(realPair().scaled(320, 200).save(path));
+        QFile file(path);
+        QVERIFY(file.open(QIODevice::ReadWrite));
+        const qint64 pixi = file.readAll().indexOf("pixi");
+        QVERIFY(pixi > 0 && file.seek(pixi) && file.write("free") == 4);
+        file.close();
+        const int limit = QImageReader::allocationLimit();
+        const auto back = qScopeGuard([limit] { QImageReader::setAllocationLimit(limit); });
+        QImageReader::setAllocationLimit(1);
+        QString problem;
+        QVERIFY2(!Picture::load(path, {}, OutputMode::Stereo, &problem).original.isNull(), qPrintable(problem));
+        QVERIFY(QFile::resize(path, QFileInfo(path).size() / 2));
+        QVERIFY(Picture::load(path, {}, OutputMode::Stereo, &problem).original.isNull());
+        QCOMPARE(problem, eitherWay(QSize(320, 200)));
+    }
+
+    // A GIF, a JPS and an MPO hold 8 bits a sample and no more, whatever their reader leaves unsaid: a damaged one that fits
+    // is told as damaged alone
+    void eightBitsByTheFormat_data()
+    {
+        QTest::addColumn<QByteArray>("format");
+        QTest::newRow("GIF") << QByteArray("gif");
+        QTest::newRow("JPS") << QByteArray("jps");
+        QTest::newRow("MPO") << QByteArray("mpo");
+    }
+    void eightBitsByTheFormat()
+    {
+        QFETCH(QByteArray, format);
+        const QString path = dir.filePath(QStringLiteral("eight.") + QString::fromLatin1(format));
+        if (format == "gif") {
+            QVERIFY(QFile::copy(QStringLiteral(UNSETTLED_DIR "/picture.gif"), path) && QFile::setPermissions(path, QFile::ReadOwner | QFile::WriteOwner));
+        } else {
+            QVERIFY(realPair().scaled(480, 400, Qt::IgnoreAspectRatio, Qt::SmoothTransformation).save(path));
+        }
+        QCOMPARE(QImageReader(path).format(), format);
+        const int limit = QImageReader::allocationLimit();
+        const auto back = qScopeGuard([limit] { QImageReader::setAllocationLimit(limit); });
+        QImageReader::setAllocationLimit(1);
+        QString problem;
+        QVERIFY2(!Picture::load(path, {}, OutputMode::Stereo, &problem).original.isNull(), qPrintable(problem));
+        // cut where the picture's own data begins: a GIF and a JPEG with some of it are read as far as they go
+        QFile file(path);
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        const qint64 data = format == "gif" ? 6 + 7 + 3 * 256 : file.readAll().indexOf("\xff\xda");
+        file.close();
+        QVERIFY(data > 0 && QFile::resize(path, data));
+        QVERIFY(Picture::load(path, {}, OutputMode::Stereo, &problem).original.isNull());
+        QVERIFY2(problem.startsWith(QStringLiteral("The picture could not be read: ")) && problem.endsWith(QStringLiteral(" The file may be damaged.")), qPrintable(problem));
+    }
+
+    // With no limit set a read that failed did not fail for its size: damaged, whether the file says its size (HEIC, XCF) or not
+    // (Krita); and a file that no reader knows was refused by none for its size, under a limit too
+    void damagedWithoutALimit()
+    {
+        const int limit = QImageReader::allocationLimit();
+        const auto back = qScopeGuard([limit] { QImageReader::setAllocationLimit(limit); });
+        const QString heic = dir.filePath(QStringLiteral("no-limit.heic")), xcf = dir.filePath(QStringLiteral("no-limit.xcf")), krita = dir.filePath(QStringLiteral("no-limit.kra")),
+                      text = dir.filePath(QStringLiteral("no-picture.txt"));
+        QVERIFY(realPair().scaled(480, 200).save(heic) && writeLayered(krita, "kra", realPair().scaled(480, 200)));
+        QVERIFY(QFile::copy(QStringLiteral(UNSETTLED_DIR "/xcf-layer-larger-than-canvas.xcf"), xcf) && QFile::setPermissions(xcf, QFile::ReadOwner | QFile::WriteOwner));
+        QFile none(text);
+        QVERIFY(none.open(QIODevice::WriteOnly) && none.write("no picture at all") > 0);
+        none.close();
+        QString problem;
+        for (const QString &path : {heic, xcf, krita}) {
+            QVERIFY(QFile::resize(path, QFileInfo(path).size() / 2));
+            QImageReader::setAllocationLimit(0);
+            QVERIFY(Picture::load(path, {}, OutputMode::Stereo, &problem).original.isNull());
+            QVERIFY2(problem.startsWith(QStringLiteral("The picture could not be read: ")) && problem.endsWith(QStringLiteral(" The file may be damaged.")), qPrintable(path + problem));
+            QImageReader::setAllocationLimit(limit);
+            QVERIFY(Picture::load(path, {}, OutputMode::Stereo, &problem).original.isNull());
+            QCOMPARE(problem, eitherWay(path == heic ? QSize(480, 200) : path == xcf ? QSize(320, 200) : QSize()));
+        }
+        QVERIFY(Picture::load(text, {}, OutputMode::Stereo, &problem).original.isNull());
+        QVERIFY2(problem.endsWith(QStringLiteral(" The file may be damaged.")), qPrintable(problem));
+    }
+
+    // A HEIC and a JPEG 2000 cut within the boxes that say their size: nobody says it, so neither cause is named alone (row
+    // 1316, continuation 11)
     void noSizeSaid_data()
     {
         QTest::addColumn<QByteArray>("format");
@@ -692,8 +792,7 @@ private Q_SLOTS:
         QVERIFY(realPair().scaled(480, 200).save(path) && QFile::resize(path, 45));
         QString problem;
         QVERIFY(Picture::load(path, {}, OutputMode::Stereo, &problem).original.isNull());
-        QCOMPARE(problem,
-            QStringLiteral("The picture could not be read: it may be larger than this program can read, or the file may be damaged. If a picture editor opens the file, save a smaller copy there and use the copy."));
+        QCOMPARE(problem, eitherWay(QSize()));
     }
 
     // A JPEG XL or a HEIF turned by its orientation, unmarked, is judged as it is shown (row 1318): its shape and its halves after the

@@ -21,6 +21,12 @@ License: CC0-1.0
 Comment: The labelled pictures of the correction save's tests (JPS, MPO, JPEG and PNG pairs and the files each
  save must give), made for the layer's tests; each has a REUSE sidecar (NAME.license) naming CC0-1.0.
 
+Files: autotests/unsettled/*
+Copyright: 2026 Daniel Campos Ramos <Capitain_Jack@yahoo.com>
+License: CC0-1.0
+Comment: Drawn gradients made for the layer's tests of pictures that could not be read (their README.md says how); each
+ has a REUSE sidecar (NAME.license) naming CC0-1.0.
+
 Files: src/av/* autotests/avtest.c
 Copyright: 2026 Daniel Campos Ramos
 License: LGPL-2.1+

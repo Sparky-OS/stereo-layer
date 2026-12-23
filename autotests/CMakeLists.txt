@@ -80,7 +80,7 @@ set_tests_properties(twopicturestest unmarkedwidetest PROPERTIES ENVIRONMENT "QT
 # only (it runs on a layer that asks every file too); the JPEG XL plugin from the system
 add_executable(unmarkedchoicetest unmarkedchoicetest.cpp)
 target_link_libraries(unmarkedchoicetest PRIVATE StereoLayer Qt6::Test Qt6::Gui ZLIB::ZLIB)
-target_compile_definitions(unmarkedchoicetest PRIVATE TWOPICTURES_DIR="${CMAKE_CURRENT_SOURCE_DIR}/twopictures")
+target_compile_definitions(unmarkedchoicetest PRIVATE TWOPICTURES_DIR="${CMAKE_CURRENT_SOURCE_DIR}/twopictures" UNSETTLED_DIR="${CMAKE_CURRENT_SOURCE_DIR}/unsettled")
 add_test(NAME unmarkedchoicetest COMMAND unmarkedchoicetest)
 set_tests_properties(unmarkedchoicetest PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_PLUGIN_PATH=${_picture_plugin_path}")
 # a HEIF file's shown size from its boxes, without a decode (row 1316); compiled in, as the layer keeps it hidden
