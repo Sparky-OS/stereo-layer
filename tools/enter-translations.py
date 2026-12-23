@@ -5,6 +5,7 @@
 
   enter-translations.py EN.json REVIEWED SOURCE.po PO_DIR           checks everything, then writes the catalogues
   enter-translations.py --read EN.json PO_FILE LANG OUT.json        reads a language's texts back out of a PO file
+  enter-translations.py --check PO_DIR                              every catalogue's header has the rule its number forms need
 
 EN.json      {key: {"part": context, "english": text, "number forms": true or false, ...}}
 REVIEWED     LANG.json for every folder of PO_DIR, {key: text, or the list of number forms in Qt's order}, with SHA256SUMS
@@ -14,7 +15,8 @@ SOURCE.po    the source's own sentences, made from the source as it stands:
 Nothing is written, and the exit status is 1, where a sum differs or a file has none; a key is there twice, is missing or is
 nobody's; an English text is not the source's, to the byte; the source has number forms where the batch has none, or the other
 way round, or a language does not have as many as Qt gives it; a text's placeholders are not the English's; a text has a line
-break, a tab or another control character; or a catalogue already has the entry. A new entry goes after the entry of its context
+break, a tab or another control character; a catalogue already has the entry; or an entry has number forms and the header of
+its catalogue has no Plural-Forms line for as many (msgfmt --check, which src/gtk runs on the same files, refuses that). A new entry goes after the entry of its context
 that stands nearest before it in the source file, else before the nearest behind it, else after the last of its context.
 """
 import collections
@@ -25,8 +27,11 @@ import re
 import sys
 
 NAME = 'stereo-layer_qt.po'
-# Qt's number of forms (Qt's "Translation Rules for Plural Forms"); a language that is not here is refused
-FORMS = {'de': 2, 'es': 2, 'fr': 2, 'ja': 1, 'ko': 1, 'pl': 3, 'pt_BR': 2, 'zh_CN': 1, 'zh_TW': 1}
+# gettext's rule for each language, with as many forms as Qt has (Qt's "Translation Rules for Plural Forms"); a language that is not here is refused
+ONE, NOT_ONE, OVER_ONE = 'nplurals=1; plural=0;', 'nplurals=2; plural=(n != 1);', 'nplurals=2; plural=(n > 1);'
+RULES = {'de': NOT_ONE, 'es': NOT_ONE, 'fr': OVER_ONE, 'ja': ONE, 'ko': ONE, 'pt_BR': OVER_ONE, 'zh_CN': ONE, 'zh_TW': ONE,
+         'pl': 'nplurals=3; plural=(n==1 ? 0 : n%10>=2 && n%10<=4 && (n%100<10 || n%100>=20) ? 1 : 2);'}
+FORMS = {language: int(re.match(r'nplurals=(\d+);', rule).group(1)) for language, rule in RULES.items()}
 
 
 class Refused(Exception):
@@ -82,6 +87,38 @@ def entries(text):
     return out
 
 
+def forms_in_header(text):
+    """The nplurals of a catalogue's Plural-Forms line, or None"""
+    found = re.search(r'^"Plural-Forms: *nplurals=(\d+); *plural=[^"]+;\\n"$', text.split('\n\n')[0], re.M)
+    return int(found.group(1)) if found else None
+
+
+def lacks_rule(path, language, said, forms):
+    """The fault of a catalogue whose header does not have the rule for so many forms, or None"""
+    if said == forms:
+        return None
+    line = f'"Plural-Forms: {RULES[language]}\\n"' if FORMS.get(language) == forms else f'"Plural-Forms: nplurals={forms}; plural=...;\\n"'
+    return f'{path}: its header ' + (f'says nplurals={said}, and an entry has {forms} number form(s)' if said else 'has no Plural-Forms line') + f'; the line it needs is {line}'
+
+
+def rules_checked(po_dir):
+    """(catalogues, entries with number forms), or Refused with every fault"""
+    faults, count, languages = [], 0, sorted(os.listdir(po_dir))
+    for language in languages:
+        path = os.path.join(po_dir, language, NAME)
+        with open(path, encoding='utf-8', newline='') as file:
+            text = file.read()
+        for entry in entries(text):
+            if entry['plural']:
+                count += 1
+                fault = lacks_rule(path, language, forms_in_header(text), len(entry['texts']))
+                if fault:
+                    faults.append(f'{fault} ({entry["english"][:40]!r})')
+    if faults:
+        raise Refused('\n'.join(faults))
+    return len(languages), count
+
+
 def placeholders(text):
     return collections.Counter(re.findall(r'%(?:L?\d+|Ln|n)', text))
 
@@ -127,6 +164,9 @@ def checked(english_file, reviewed, source_file, po_dir):
         faults += [f'{language}: {key} is {"missing" if key in english else "no key of the batch"}' for key in sorted(set(english) ^ set(texts))]
         with open(os.path.join(po_dir, language, NAME), encoding='utf-8', newline='') as file:
             catalogue = file.read()
+        if any(item['number forms'] for item in english.values()):
+            fault = lacks_rule(os.path.join(po_dir, language, NAME), language, forms_in_header(catalogue), FORMS[language])
+            faults += [fault] if fault else []
         for key in order:
             if key not in texts:
                 continue
@@ -183,6 +223,9 @@ def main():
             with open(arguments[4], 'w', encoding='utf-8') as file:
                 json.dump(out, file, ensure_ascii=False, indent=1)
             return 0
+        if len(arguments) == 2 and arguments[0] == '--check':
+            print('%d catalogues, %d entries with number forms, each with its rule in the header' % rules_checked(arguments[1]))
+            return 0
         if len(arguments) != 4:
             print(__doc__, file=sys.stderr)
             return 2
@@ -193,7 +236,7 @@ def main():
         print(f'{len(load(arguments[0]))} sentences entered in {len(written)} languages: {" ".join(written)}')
         return 0
     except Refused as why:
-        print(f'refused, nothing written:\n{why}', file=sys.stderr)
+        print(f'refused{"" if arguments[0].startswith("--") else ", nothing written"}:\n{why}', file=sys.stderr)
         return 1
 
 
