@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // SPDX-FileCopyrightText: 2026 Daniel Campos Ramos <Capitain_Jack@yahoo.com>
 #include "picture.h"
+#include "pictureload_p.h"
 #include "stereo-jpeg.h"
 #include "stereo-policy.h"
 #include "viewsize_p.h"
@@ -10,7 +11,10 @@
 #include <QImageReader>
 #include <QTemporaryFile>
 #include <QtEndian>
+#include <cerrno>
 #include <cstdio>
+#include <cstring>
+#include <fcntl.h>
 #include <sys/stat.h>
 #include <sys/xattr.h>
 #include <unistd.h>
@@ -112,19 +116,14 @@ QList<Segment> segments(const QByteArray &data, const Jpeg &jpeg, unsigned marke
             result << segment;
     return result;
 }
-Picture decoded(const QByteArray &data, const QByteArray &format, const Picture::Options &options)
+// An unmarked picture stored turned is shown turned, a marked one as it is stored (row 1318): a mark written into it would
+// change the eyes the person saw when they chose it. The reason said where the comparison with those eyes, or the
+// descriptor written for them, does not hold for such a file.
+bool storedTurned(const QString &path) { return Picture::appliedOrientation(path) != QImageIOHandler::TransformationNone; }
+QString storedTurnedReason()
 {
-    QBuffer buffer;
-    buffer.setData(data);
-    buffer.open(QIODevice::ReadOnly);
-    QImageReader reader(&buffer, format);
-    QString metadata = reader.text(QStringLiteral("Stereo3DLayout"));
-    QImage primary = reader.read();
-    if (metadata.isEmpty())
-        metadata = primary.text(QStringLiteral("Stereo3DLayout"));
-    if (options.inputLayout != Layout::None || options.anaglyph != Picture::AnaglyphColorPair::None || options.view == Picture::View::Mono)
-        metadata.clear(); // Explicit save corrections override even a mistaken declaration.
-    return Picture::fromReader(reader, primary, metadata, format, data.left(1024 * 1024), options, OutputMode::Stereo);
+    return message(QT_TRANSLATE_NOOP("Stereo::PictureSave",
+        "The picture is stored turned or mirrored in the file, and a 3D mark saved into it would change how it is shown. Save the picture upright with a picture editor first, then save the correction."));
 }
 bool equalPixels(const QImage &a, const QImage &b)
 {
@@ -306,10 +305,13 @@ Picture::SaveResult replaceFile(const QString &path, QFile &original, const stru
     if ((chosen.isStereo()
             && (!actual.isStereo() || chosen.layout != actual.layout || chosen.anaglyph != actual.anaglyph || chosen.eyeOrder != actual.eyeOrder
                 || !equalPixels(chosen.left, actual.left) || !equalPixels(chosen.right, actual.right)))
-        || (!chosen.isStereo() && (actual.isStereo() || !equalPixels(chosen.original, actual.original))))
+        || (!chosen.isStereo() && (actual.isStereo() || !equalPixels(chosen.original, actual.original)))) {
+        if (storedTurned(path))
+            return { false, storedTurnedReason() };
         return { false,
             message(QT_TRANSLATE_NOOP(
                 "Stereo::PictureSave", "The picture could not be decoded with the chosen layout and eyes; the original was kept.")) };
+    }
     if (fchown(temporary.handle(), source.st_uid, source.st_gid) || fchmod(temporary.handle(), source.st_mode & 07777)
         || !copyAttributes(original.handle(), temporary.handle()) || fsync(temporary.handle()))
         return { false,
@@ -329,9 +331,16 @@ Picture::SaveResult replaceFile(const QString &path, QFile &original, const stru
     temporary.setAutoRemove(false);
     // The file carries the correction now, so the choice kept for it is unmarked again for every program; left in the
     // store it would be applied a second time, over the file's new mark.
-    stereo_policy_set_file_choice(QFile::encodeName(path).constData(), nullptr);
+    QString kept;
+    if (stereo_policy_set_file_choice(QFile::encodeName(path).constData(), nullptr) != 0) {
+        // The file is as the person asked for it and is not taken back; what is wrong now, and what ends it, is said
+        const QString why = QString::fromLocal8Bit(strerror(errno));
+        kept = message(QT_TRANSLATE_NOOP("Stereo::PictureSave",
+            "The file carries the correction now, but the correction kept for it could not be removed: %1. Until it is removed, the picture is shown with both, which exchanges swapped eyes once more. When it can be removed, choose \"Automatic\" and turn off \"Swap left and right eyes\" for this file in \"3D Input Format\"."))
+                   .arg(why);
+    }
     Picture::dropThumbnails(path);
-    return { true, {} };
+    return { true, kept };
 }
 // A PNG carries the correction in its sTER chunk (Extensions to the PNG 1.2 Specification, version 1.4.0, section 3.6,
 // the register's text since version 1.3.0), the rule sView's picture viewer writes by (StPngStereo::setupSter): mode 1
@@ -356,7 +365,10 @@ Picture::SaveResult savePng(const QString &path, QFile &original, const struct s
     if (options.view != Picture::View::Mono
         && ((options.inputLayout != Layout::None && options.inputLayout != Layout::SideBySide) || options.anaglyph != Picture::AnaglyphColorPair::None))
         return { false, sideBySideOnly };
-    const Picture chosen = decoded(bytes, QByteArray("png"), options);
+    QString problem;
+    const Picture chosen = shownForSave(path, options, &problem);
+    if (chosen.original.isNull() && !problem.isEmpty())
+        return { false, problem }; // too large for this program, or damaged: the reason load() gives
     if (chosen.original.isNull())
         return { false,
             message(QT_TRANSLATE_NOOP(
@@ -410,7 +422,11 @@ Picture::SaveResult Picture::saveCorrection(const QString &path, const Options &
         return { false, message(QT_TRANSLATE_NOOP("Stereo::PictureSave", "The original picture could not be read completely.")) };
     struct stat source {};
     if (fstat(original.handle(), &source) || !S_ISREG(source.st_mode) || QFileInfo(path).isSymLink())
-        return { false, message(QT_TRANSLATE_NOOP("Stereo::PictureSave", "Metadata-only save requires a regular file, not a symbolic link.")) };
+        return { false, message(QT_TRANSLATE_NOOP("Stereo::PictureSave", "This is a link to the picture, not the picture itself. Save the correction from the picture the link leads to.")) };
+    // The save replaces the file by a new one of its name, which its folder allows also for a file the person made read-only:
+    // that file is refused as writing into it would be (row 1316). A read-only disk or folder answers when the new file is made.
+    if (faccessat(AT_FDCWD, QFile::encodeName(path).constData(), W_OK, AT_EACCESS) && (errno == EACCES || errno == EPERM))
+        return { false, message(QT_TRANSLATE_NOOP("Stereo::PictureSave", "The file is read-only. Allow writing to it in its properties, then save again.")) };
     const QByteArray bytes = original.readAll();
     if (original.error() != QFileDevice::NoError)
         return { false, message(QT_TRANSLATE_NOOP("Stereo::PictureSave", "The original picture could not be read completely.")) };
@@ -447,19 +463,17 @@ Picture::SaveResult Picture::saveCorrection(const QString &path, const Options &
                 "Stereo::PictureSave", "JPS cannot describe the chosen packing. Choose side by side, top and bottom, rows, red/cyan or mono.")) };
     if (!multi && requested.view != View::Mono && requested.anaglyph != AnaglyphColorPair::None && requested.anaglyph != AnaglyphColorPair::RedCyan)
         return { false, message(QT_TRANSLATE_NOOP("Stereo::PictureSave", "JPS can describe only red/cyan anaglyphs.")) };
-    const QByteArray format = multi ? QByteArray("mpo") : QByteArray("jps");
     Options options = requested;
     if (options.view != View::Mono)
         options.view = View::Stereo;
-    Picture chosen = decoded(bytes, format, options);
+    QString problem;
+    const Picture chosen = shownForSave(path, options, &problem);
+    if (chosen.original.isNull() && !problem.isEmpty())
+        return { false, problem }; // too large for this program, or damaged: the reason load() gives
     if (chosen.original.isNull())
         return { false,
             message(QT_TRANSLATE_NOOP(
                 "Stereo::PictureSave", "The picture could not be decoded with the chosen layout and eyes; the original was kept.")) };
-    if (!multi && requested.inputLayout == Layout::None && requested.anaglyph == AnaglyphColorPair::None
-        && QFileInfo(path).suffix().compare(QLatin1String("jps"), Qt::CaseInsensitive) != 0
-        && segments(bytes, jpeg, 0xe3, QByteArray("_JPSJPS_", 8)).isEmpty())
-        chosen = decoded(bytes, QByteArray("jpeg"), options);
     if (!chosen.isStereo() && options.swapEyes && options.view != View::Mono)
         return { false, message(QT_TRANSLATE_NOOP("Stereo::PictureSave", "The requested layout, eye order or view is invalid.")) };
     QByteArray candidate;
@@ -473,7 +487,7 @@ Picture::SaveResult Picture::saveCorrection(const QString &path, const Options &
     } else
         error = rewriteJps(bytes, chosen, candidate);
     if (!error.isEmpty())
-        return { false, error };
+        return { false, storedTurned(path) ? storedTurnedReason() : error };
     Jpeg verified;
     if (!scan(candidate, 0, verified))
         return { false, message(QT_TRANSLATE_NOOP("Stereo::PictureSave", "The JPEG segments or scan data are truncated or invalid.")) };

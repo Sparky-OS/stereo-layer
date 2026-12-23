@@ -2,7 +2,7 @@
 
 Call `Stereo::Picture::saveCorrection(path, options)` only after the person accepts **Save to file**.
 It never runs during loading. The caller owns its per-file settings: on success clear the saved packing, eye order and swap;
-on failure keep them and show `SaveResult::error`. The old shared swap xattr is consumed on success.
+on failure keep them; show `SaveResult::error` whenever it is not empty. The old shared swap xattr is consumed on success.
 
 `Options::inputLayout` / `inputOrder` select an absolute interpretation, overriding an incorrect declaration.
 `None` means use the current declaration or normal picture policy. `swapEyes` reverses that interpretation;
@@ -17,10 +17,13 @@ const auto saved = Stereo::Picture::saveCorrection(path, correction); // person'
 if (saved.success) {
     clearPerFileCorrection(); // application's existing settings store
     reloadPicture();
-} else {
-    showError(saved.error);
+}
+if (!saved.error.isEmpty()) {
+    showError(saved.error); // not saved and why, or saved with a kept choice that could not be removed
 }
 ```
+
+The candidate is compared with the eyes `Picture::load()` shows for the file, with the same choice, before the file is replaced. An unmarked picture is shown after its file's own orientation and a marked one as it is stored, so a picture stored turned (`Picture::appliedOrientation()`) is refused with that reason, untouched, and the choice stays.
 
 The codec is in `libstereo-policy`, `stereo-jpeg.h`, shared with KImageFormats. Applications never construct descriptor bytes.
 The format plugin still owns encoded image saves; this API owns metadata-only file transactions.
@@ -83,7 +86,9 @@ reason, the file and the choice untouched: sTER holds only the eye order (sectio
 into a JPEG that had none sets no half size flag, so the saved file would show each view squeezed. Full size views save
 as before.
 This is not a JPS restriction or a need for DQT; APP3 insertion itself has no DQT dependency.
-Symbolic links are refused. A hard-link path is atomically replaced; other hard links retain the original inode.
+Symbolic links are refused. A file the caller has no permission to write (`faccessat()` with `AT_EACCESS`) is refused with that
+reason, although replacing it by rename needs only its folder: read-only is the person's mark on the file. A hard-link path is atomically replaced; other hard links retain the original inode.
+A file that was written while the choice kept for it could not be removed (the store cannot be written) gives `success` with an `error`: the file is not rolled back, the picture is shown with both until the choice is removed, and the caller tells the person so.
 The operation keeps the file contents and metadata in memory; it targets photographs, not arbitrarily large data streams.
 
 A PNG goes through the same transaction: only its sTER chunk changes, the candidate is read back and shown through the
@@ -93,4 +98,4 @@ ordinary loader, and its eyes must be the chosen eyes before the rename.
 progressive scans, refusal without file changes, and consumption of the legacy swap attribute; for PNG, both modes, a
 padded marked pair, every chunk but sTER kept in its order with the bytes after IEND, each refusal with its reason and
 the file and stored choice untouched, and the width refusal in the ten languages (its own chunk writer and parser are
-the oracle).
+the oracle). `filechoiceqmltest` drives every refusal through the menu.

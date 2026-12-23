@@ -56,7 +56,8 @@ private:
 // program names the files it shows (sources), says whether it shows them as a pair (shownAsPair), and shows the menu
 // with FileChoiceMenu { choice: ... } or builds its own from the groups; on changed() it shows the files again
 // (StereoPicture.refresh()), and it says failed() where it shows its errors. The choice is kept in the programs' state
-// and never in the file; save() writes the file only because the person chose it. A source that is not a local file has
+// and never in the file; save() writes the file only because the person chose it, offered for a file that keeps a choice, and
+// failed() says why for each file it could not write. A source that is not a local file has
 // no place in the store: available is then false and nothing is offered. A program with a FileChoice also keeps every
 // file's choice with it when the desktop's file jobs rename or move it (Stereo::FileChoiceMoves, one for the program),
 // and changed() says so for a file this object names.
@@ -154,7 +155,8 @@ Q_SIGNALS:
     void stateChanged();
     // The choice of these files changed (or was saved into them): show them again
     void changed(const QStringList &paths);
-    // A choice could not be kept, or a save was refused: message says which file, why and what was kept
+    // Choices could not be kept, or saves were refused: once for each act of the person, after changed(); message says which
+    // file, why and what was kept, a line for each file, as Stereo::FileChoiceMenu::failed()
     void failed(const QString &message);
 
 private:

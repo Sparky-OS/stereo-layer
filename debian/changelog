@@ -1,3 +1,151 @@
+stereo-layer (1.26.9-1) unstable; urgency=medium
+
+  * Since 1.26.0, which is staged and not published (1.25.0 is); 1.26.1 to
+    1.26.8 were built and never released.
+  * A picture with transparency is compared as it shows over black and over
+    white, and is flat when its halves are two pictures over either: over
+    black alone a black drawing on a transparent background had no edge
+    left and stayed a pair, as mid tones do over mid grey (row 1316).
+  * An unmarked picture turned by its file's own orientation (EXIF 2 to 8 in
+    a JPEG, JPEG XL's and HEIF's own; an AVIF's reader applies it) is judged
+    as it is shown, on every route (load(), loadPair(), the size of the
+    views, unmarkedInPairShape() and a viewer's reader through
+    fromReader()): its shape, its halves and the eyes of a pair come from
+    the picture as shown, and a flat one is handed over turned as shown
+    (row 1318). A marked file is read as before.
+  * New: Picture::appliedOrientation(), the orientation load() applied to
+    the picture it handed over, for a program that turns pictures itself.
+    Breaks kphotoalbum older than 6.2.0-1+stereo3d6: +stereo3d4 turned such
+    a picture a second time, +stereo3d5 laid one its format turns on its
+    side.
+  * "Save the correction into the file" writes a mark only when the file
+    then shows the same two eyes as before the save, compared before the
+    file is replaced. A mark is read for the picture as stored, so an
+    unmarked picture stored turned is refused with that reason, untouched,
+    its choice kept.
+  * The save is offered for every file that keeps a per-file choice, and
+    answers when it is chosen: the file is written, or failed() names it
+    with the reason, for one file selected alone as for several. New
+    sentence, for a choice that corrects nothing: the picture is not shown
+    in 3D, so there is no 3D correction to write into it (such a file was
+    left out in silence). Whether the entry is offered is the store's answer
+    alone, so opening the menu opens no file for it; the size of the views of
+    a kept packing is asked of a file once for as long as the file and its
+    choice stay the same, also when a program gives the menu its files again
+    while it opens, as Dolphin does. In Qt Widgets and in QML (row 1316).
+  * The per-file menu gives one message for each act of the person, with a
+    line for each file that was not changed, in place of one failed() per
+    file: a program's message bar holds one message, so of several refused
+    files only the last was read. More than six are shortened to five and
+    the number of the rest. A file whose choice another program cleared
+    while the menu stood open is named too (row 1316).
+  * The message stands any file name: a long name is shortened in the
+    middle, since a message bar cannot break inside a word and grew the
+    window past the screen; a name with markup or a line break is shown on
+    its one line as plain text. The log has each path and reason whole. A
+    file whose name holds a line break is told that nothing can be kept for
+    it, and to rename it (row 1316).
+  * One file selected by two names, a picture and a link to it, is asked and
+    told of once in one act: a save wrote it by the one name and then said
+    of the other that another program had saved it (row 1316).
+  * A save that wrote the file and could not remove the choice kept for it
+    says so, and what to do: until it is removed the picture is shown with
+    both (row 1316).
+  * Every act of the per-file menu answers for every selected file, the
+    packing, "Not 3D", the swap, the size of the views and the save alike:
+    with several files selected, each one gets the act or is named with its
+    reason in the one message. A flat picture beside a pair at the swap or
+    the save, a picture with nothing to save, and (except when a packing was
+    chosen) the files a program shows flat and leaves out of the menu's list
+    were passed over without a word. What is as the person asked for it already needs no word
+    (row 1316).
+  * A swap on a file set to "Not 3D", and a size of the views chosen for a
+    file that has none, or that is gone, are answered in place of doing
+    nothing in silence (row 1316).
+  * New: a FileChoiceMenu::setFiles() for pictures and videos selected
+    together, which names the files of the other kind and those the program
+    has no list for: each is treated as what it is or named with the reason
+    (row 1316).
+  * A file the person made read-only is refused by the save with that
+    reason, untouched, its choice kept, also where its folder would let it
+    be replaced: the save renames a new file over it (row 1316).
+  * The reasons a person reads name no path and are translatable, those of
+    a picture that cannot be opened or read included; a picture over the
+    program's allocation limit is told by its size, when it is opened and at
+    the save, and Qt's words about the limit stay in the log. A
+    picture is called damaged alone only where its reader's count is stated
+    and it fits: Qt gives the pixel format (counted at its depth, 32 bits a
+    pixel at the least), the format fixes it (WebP, GIF, JPS and MPO, 8 bits
+    a sample; DDS, 128 bits a pixel at the most) or the file's boxes do
+    (JPEG 2000, 32 bits for each component). HEIF, AVIF, JPEG XL, XCF, Krita,
+    OpenRaster and camera raw state no most, since their readers count
+    planes of their own, layers and frames larger than the canvas, or say no
+    size: under a limit such a picture that could not be read, and that fits
+    at the least, gets one new sentence that is true either way, it may be
+    larger than the program can read, or damaged. The size a HEIF's reader
+    does not say is read from its boxes. With no limit set no failed read is
+    put down to the size.
+  * A file that is not there any more when an entry of the per-file menu is
+    chosen is named with that reason by every act, also when it was selected
+    alone or was left out of the menu's list; the packing, "Not 3D",
+    "Automatic" and the swap kept a choice for it and called it changed, or
+    said it is shown flat (row 1316).
+  * A choice the store does not take says why, not where
+    the store is. The refusals of a picture stored turned, of
+    another format, of a picture not shown in 3D and of a link say what to
+    do; a video has its own sentence (row 1316).
+  * A swap kept alone does not say what a file is: its packing is decided as
+    without a choice (halves, colours), and then its eyes are swapped. Real
+    pairs taken for red-cyan by their colours stay pairs with a swap kept,
+    and a flat picture is no longer cut in two by one (row 1316).
+  * A picture a thumbnail asks for that cannot be decoded whole (Qt's
+    allocation limit) is read again scaled where its format's reader can
+    scale (JPEG), and its halves are compared from that when each is at
+    least 256 pixels wide; the shape is judged on the file's own size, and
+    the log names that size and the second decode. load() still gives no
+    picture for it, and now says why: a warning in the category
+    org.sparky.stereo.picture names the file, its size and the limit, and
+    the new load() and loadPair() overloads with a problem argument give a
+    sentence for the person to a program. A file that cannot be opened is
+    said the same way, by both.
+  * A mark is read from all of a JPEG's marker segments before its first
+    scan and all of a PNG's chunks before its picture data, wherever it
+    stands, not from the first MiB only: a JPS descriptor after large
+    segments is a mark (row 1316).
+  * New: Picture::unmarkedInPairShape(), the files whose pair or flat
+    verdict the halves decide, for a file manager to offer them the
+    per-file input menu whether it shows them flat or as a pair. It reads
+    headers; a HEIF outside the shape of a pair, or one that holds nothing
+    but its picture, is told by its boxes, since KImageFormats' HEIF reader
+    decodes the picture to say its size and its mark.
+  * The per-file menu's swap and save go only into files shown as pairs,
+    never into a flat picture selected beside a pair; new
+    FileChoiceMenu::setFilesShownAsPair() takes a program's word per file,
+    and setFiles() with the content and the pairs gives the three at once.
+    A file the menu cannot judge (a video among several files, a picture
+    that cannot be read) is named with the reason, never left out in
+    silence. Setting the menu's files decodes nothing: the size of the views
+    is found when the menu is about to be shown (row 1316).
+  * debian/copyright: one stand-alone paragraph per licence (GPL-2+ and
+    CC0-1.0 included), the full legal code of CC-BY-2.0, and a stanza for
+    the correction tests' fifteen samples (CC0-1.0).
+  * Tests: the older swap attribute, a kept right-eye view, a kept swap on
+    pairs and flat pictures of every kind, the line that says the halves are
+    not asked, turned and mirrored pictures judged as shown on every route
+    and saved, a scaled read asked in the stored shape, fifteen inks and the
+    real pairs on a transparent background, the sample as Qt's smooth
+    reduction, the files a file manager offers the menu, marks past the
+    first MiB, the warning for a picture not decoded whole, the swap and the
+    save per file with a video among them, the menu that decides when it is
+    shown and opens no file for a kept swap (counted with inotify), the
+    save's answer for each kind of file, alone and among others, a HEIF's
+    shown size read from its boxes; autotests/mutants.py
+    puts one fault at a time in and must see the suite fail. The rows on
+    what cannot be read or written fail when the superuser runs them, where
+    they were skipped.
+
+ -- Daniel Ramos (Capitain Jack) <Capitain_Jack@yahoo.com>  Wed, 23 Dec 2026 06:56:13 +0000
+
 stereo-layer (1.26.0-1) unstable; urgency=medium
 
   * An unmarked picture in the shape of a pair (2:1 to 3.6:1) with no

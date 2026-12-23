@@ -75,13 +75,19 @@ target_link_libraries(unmarkedwidetest PRIVATE StereoLayer StereoPolicy Qt6::Tes
 target_compile_definitions(unmarkedwidetest PRIVATE TWOPICTURES_DIR="${CMAKE_CURRENT_SOURCE_DIR}/twopictures")
 add_test(NAME unmarkedwidetest COMMAND unmarkedwidetest)
 set_tests_properties(twopicturestest unmarkedwidetest PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
-# what the halves' question never touches (a kept swap or eye, the .pns name), a picture not decoded whole and a turned JPEG
-# XL, through the public API only (it runs on a layer that asks every file too); the JPEG XL plugin from the system
+# what the halves' question never touches (a kept swap or eye, the .pns name), a picture not decoded whole, a turned JPEG
+# XL or JPEG, ink on a transparent background and the files offered the input menu by their shape, through the public API
+# only (it runs on a layer that asks every file too); the JPEG XL plugin from the system
 add_executable(unmarkedchoicetest unmarkedchoicetest.cpp)
-target_link_libraries(unmarkedchoicetest PRIVATE StereoLayer Qt6::Test Qt6::Gui)
-target_compile_definitions(unmarkedchoicetest PRIVATE TWOPICTURES_DIR="${CMAKE_CURRENT_SOURCE_DIR}/twopictures")
+target_link_libraries(unmarkedchoicetest PRIVATE StereoLayer Qt6::Test Qt6::Gui ZLIB::ZLIB)
+target_compile_definitions(unmarkedchoicetest PRIVATE TWOPICTURES_DIR="${CMAKE_CURRENT_SOURCE_DIR}/twopictures" UNSETTLED_DIR="${CMAKE_CURRENT_SOURCE_DIR}/unsettled")
 add_test(NAME unmarkedchoicetest COMMAND unmarkedchoicetest)
 set_tests_properties(unmarkedchoicetest PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_PLUGIN_PATH=${_picture_plugin_path}")
+# a HEIF file's shown size from its boxes, without a decode (row 1316); compiled in, as the layer keeps it hidden
+add_executable(heifsizetest heifsizetest.cpp ${CMAKE_SOURCE_DIR}/src/picture/heifsize.cpp)
+target_link_libraries(heifsizetest PRIVATE Qt6::Test Qt6::Gui)
+target_include_directories(heifsizetest PRIVATE ${CMAKE_SOURCE_DIR}/src/picture)
+add_test(NAME heifsizetest COMMAND heifsizetest)
 # the generator of those fixtures: twopicturessample OUT KIND:FILE... (twopictures/README.md says how they were made)
 add_executable(twopicturessample twopictures/sample.cpp ${CMAKE_SOURCE_DIR}/src/picture/twopictures.cpp)
 target_link_libraries(twopicturessample PRIVATE StereoPolicy Qt6::Gui)
@@ -131,6 +137,7 @@ add_executable(filechoiceqmltest filechoiceqmltest.cpp)
 target_link_libraries(filechoiceqmltest PRIVATE StereoLayer StereoPolicy Qt6::Quick Qt6::Qml Qt6::Widgets Qt6::DBus Qt6::Test)
 target_include_directories(filechoiceqmltest PRIVATE ${CMAKE_SOURCE_DIR}/src/quick ${CMAKE_SOURCE_DIR}/src/widgets)
 add_dependencies(filechoiceqmltest StereoLayerplugin)
+target_compile_definitions(filechoiceqmltest PRIVATE TWOPICTURES_DIR="${CMAKE_CURRENT_SOURCE_DIR}/twopictures")
 # a session bus of the test's own, as for picturetest: the QML type follows renamed and moved files there
 if(DBUS_RUN_SESSION)
     add_test(NAME filechoiceqmltest COMMAND ${DBUS_RUN_SESSION} -- $<TARGET_FILE:filechoiceqmltest>)

@@ -3,6 +3,7 @@
 
 #pragma once
 #include <QImage>
+#include <QImageIOHandler>
 #include <QString>
 #include <stereo_layer_export.h>
 
@@ -78,10 +79,27 @@ public:
     // the depth map is their second image (QImageReader::jumpToImage(1)) when the file's Stereo3DLayout is
     // "depthSeparate", read by its Stereo3DDepth text.
     static Picture load(const QString &path, const Options &options, const DepthOptions &depthOptions, DepthPicture depthPicture, OutputMode output);
+    // The same two, saying why there is no picture: where the file cannot be opened or decoded (Qt's allocation limit, a damaged file)
+    // the result is empty, as from the two above, and problem says why in a sentence for the person, in their language. It
+    // names no file, the program that shows it does. The sentence is one of three: the picture's size, where it is more than the
+    // program's allocation limit at the least its reader counts; the reader's reason and that the file may be damaged, where the
+    // count is stated and the picture fits at it, or the program has no limit; and, under a limit, that it may be either, where
+    // the picture fits at the least and nobody states the most, or the size. Stated is a count that Qt gives (the reader says a
+    // pixel format), the format fixes (WebP, GIF, JPS and MPO: 8 bits a sample; DDS: 128 bits a pixel at the most) or the file's
+    // boxes give (JPEG 2000's components); HEIF, AVIF, JPEG XL, XCF, Krita, OpenRaster and camera raw state none. A file whose header
+    // its reader cannot read, where that reader says size and depth of its files (TIFF, JPEG), is damaged. The layer also
+    // writes a warning in the org.sparky.stereo.picture category, with the path, the size and the limit. problem is
+    // empty when there is a picture. No reduced picture is handed over in its place (row 1316). An unmarked picture is judged and handed over as it is shown, after the file's own orientation (row 1318).
+    static Picture load(const QString &path, const Options &options, OutputMode output, QString *problem);
+    static Picture load(const QString &path, const Options &options, const DepthOptions &depthOptions, DepthPicture depthPicture, OutputMode output,
+        QString *problem);
     // For pictures shown small, such as thumbnails: the policy of load() on an output that is not stereo, each image
     // decoded to fit within bound where the reader can, and the views scaled so that the pair side by side fits bound.
     // A file that cannot be a pair (no mark, no stereo format, no stereo shape) is not decoded: the result is empty.
     static Picture loadPair(const QString &path, const QSize &bound, const Options &options);
+    // The same, saying why where the file could not be opened or decoded (a file that is no picture included), as load()
+    // does; problem is empty where the file was judged, a pair or not.
+    static Picture loadPair(const QString &path, const QSize &bound, const Options &options, QString *problem);
     static Picture loadPair(
         const QString &path, const QSize &bound, const Options &options, const DepthOptions &depthOptions, DepthPicture depthPicture);
     // Continue a reader whose primary image was already decoded, including an in-memory edited document.
@@ -119,9 +137,25 @@ public:
     static AnaglyphColorPair detectAnaglyph(const QImage &image);
     // Whether the two halves of an unmarked picture look like views of one scene, by its pixels, on a reduced copy
     // (stereo_policy_picture_pair_by_content()). For a program that wants the comparison: the decision of load(),
-    // loadPair() and fromImages() does not ask it, an unmarked picture within the shape of a pair (2:1 to 3.6:1) is a
-    // pair, as the last safety net (a pair with little or no depth is not told from two pictures by it).
+    // loadPair() and fromImages() does not ask it: an unmarked picture within the shape of a pair (2:1 to 3.6:1) is a
+    // pair, as the last safety net, unless its halves are certainly two pictures (row 1311); a pair with little or no
+    // depth is not told from two pictures by this comparison.
     static bool pairByContent(const QImage &image);
+    // Whether the file says nothing of itself (no mark, no format that is one: JPS, MPO, the .pns name; no second picture;
+    // not a drawing) and its shape as shown, after its own orientation (row 1318), is a side by side pair's (2:1 to 3.6:1,
+    // no panorama mark): the pictures whose pair or flat verdict their halves decide (row 1311), a verdict that can be
+    // wrong either way. A file manager offers such a file's per-file input menu whether it shows it flat or as a pair
+    // (row 1316). The person's stored choice is not read. Reads the file's header (all of a JPEG's marker
+    // segments and a PNG's chunks before its picture data), its size first, and asks for no picture. Some of KImageFormats'
+    // and Qt's readers decode to say their size (measured: HEIF's and XBM's): a HEIF outside that shape, or one that holds
+    // nothing but its picture, is told by its boxes instead; one with something more takes its reader's decode.
+    static bool unmarkedInPairShape(const QString &path);
+    // The turn load() applies to the file at path before it hands it over (row 1318): the file's own orientation where the
+    // picture is handed over as shown (an unmarked picture, and any JPEG XL), none for a marked file, which is handed over
+    // as stored, and none where the file's reader turns the picture itself and reports none (AVIF's). For a program that
+    // turns pictures itself (an album's own rotation, the EXIF orientation it read): it turns only by what is left, never
+    // again by this. Reads the file's header.
+    static QImageIOHandler::Transformations appliedOrientation(const QString &path);
     static QString colorDisclaimer();
     // The user's correction stored with a file whose mark has its eyes the wrong way round (stereo-policy.h,
     // stereo_policy_file_swap_eyes()). load() and loadPair() apply it over the file's mark, on top of
@@ -162,6 +196,8 @@ public:
     // $XDG_CACHE_HOME/thumbnails/<size>/<MD5 of the URI>.png), so the next request makes them again.
     static void dropThumbnails(const QString &path);
 
+    // success: the file was written. error says why it was not, or, with success, that the file carries the correction but the
+    // choice kept for it could not be removed from the store: the picture is then shown with both, and the person is told.
     struct SaveResult {
         bool success = false;
         QString error;
@@ -171,6 +207,9 @@ public:
     // descriptor (a PNG loses its sTER chunk); LeftOnly/RightOnly keep both views. The legacy swap xattr is consumed on
     // success. A PNG takes only what sTER describes (PNG Extensions 1.4.0, 3.6): two pictures side by side, cut where
     // its decoder cuts them; anything else is refused with the reason.
+    // The result is loaded as any program loads it and its eyes compared with those load() shows before the save; where they
+    // would not be the same (an unmarked picture stored turned: a mark is read for the picture as stored, and the save
+    // changes no pixel), it is refused with that reason.
     // What is saved is the file as load(path, options) shows it: the caller's options together with the file's
     // stored choice (setFileChoice()), combined as load() combines them. On success the file carries all of it, so
     // the stored choice is cleared here, for every program, and the file's thumbnails are made again; the caller clears

@@ -42,7 +42,9 @@ public:
     explicit FileChoiceMenu(QWidget *parent = nullptr);
     ~FileChoiceMenu() override;
 
-    // The local files the menu acts on; the marks show the choice of the first.
+    // The local files the menu acts on; the marks show the choice of the first. Nothing is decoded here: what needs a
+    // file decoded (the size of the views of a kept packing) is found when the menu is about to be shown, once for a file
+    // that stays as it is, also when the files are given again by a program's own aboutToShow() handler.
     void setFiles(const QStringList &paths);
     QStringList files() const;
 
@@ -52,9 +54,25 @@ public:
     Content content() const;
 
     // Whether the program shows the files as pairs now. A viewer that offers the list for any picture it shows (an
-    // unmarked picture gets its packing by hand there) says false for one it shows flat: the swap and the save are
-    // corrections of a pair and are then not offered, unless the file already has one to take back. True by default.
+    // unmarked picture gets its packing by hand there) says false for one it shows flat: the swap is a correction of a
+    // pair and is then not offered, unless the file already has one to take back. True by default. The save is offered for
+    // every file that keeps a choice, and answers when it is chosen: written, or failed() with the reason (row 1316).
     void setShownAsPair(bool pair);
+    // The program's word per file (row 1316), for a menu that acts on several files: which of them it shows as pairs now
+    // (each a path of setFiles()); a file not named is shown flat. The swap is offered when one of them is shown
+    // as a pair or keeps a swap to take back, and goes only into those: a flat picture selected beside a pair is never
+    // given a swap. setShownAsPair() returns to one word for the list.
+    void setFilesShownAsPair(const QStringList &paths);
+
+    // setContent(), setFiles() and setFilesShownAsPair() in one: the per-file store is read once, not three times. For a
+    // program that fills the menu for many files, best when the menu is about to be shown.
+    void setFiles(const QStringList &paths, Content content, const QStringList &shownAsPair);
+    // The same for pictures and videos selected together (row 1316). content is the kind of the first file and decides the
+    // list; otherKind names the files among paths that are of the other kind, so that each act treats a file as what it is: a
+    // packing only a video has is not given to a picture, a correction is not saved into a video, and failed() names that file
+    // with the reason. leftOut are the further pictures and videos of the selection the program shows flat and offers no
+    // menu for: no act on the others changes them, and failed() says so for each act.
+    void setFiles(const QStringList &paths, Content content, const QStringList &shownAsPair, const QStringList &otherKind, const QStringList &leftOut);
 
     // The packings the program cannot show in 3D where this menu is: their entries stay and say that one view is
     // shown here. None by default.
@@ -66,7 +84,11 @@ public:
 Q_SIGNALS:
     // The choice of these files changed (or was saved into them): show them again.
     void changed(const QStringList &paths);
-    // A choice could not be kept, or a save was refused: message says which file, why and what was kept.
+    // Choices could not be kept, or saves were refused: once for each act of the person, after changed(). message says which
+    // file, why and what was kept, a line ('\n') for each file, so a program shows it in a place that keeps line breaks and
+    // that one message fills at a time. More than six files are shortened to five and the number of the rest (row 1316). A file
+    // is named so that any label shows it: a long name shortened in the middle, no line break in it, and nothing a label takes
+    // for a tag; the log category org.sparky.stereo.picture has each file's path and reason whole.
     void failed(const QString &message);
 
 private:

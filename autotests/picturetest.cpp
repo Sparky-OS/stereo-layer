@@ -2094,12 +2094,12 @@ void PictureTest::fileChoice()
         QCOMPARE(fileState(jpeg), jpegBefore);
     }
 
-    // a store that cannot be written is said, with where and why, and nothing is kept
+    // a store that cannot be written is said, with why (where it is stands in the log), and nothing is kept
     QVERIFY(Picture::setFileChoice(wide, {}));
     qputenv("XDG_STATE_HOME", QFile::encodeName(wide));
     error.clear();
     QVERIFY(!Picture::setFileChoice(wide, flat, &error));
-    QVERIFY2(error.contains(wide), qPrintable(error));
+    QVERIFY2(error.startsWith(QStringLiteral("The choice for this file cannot be kept: ")) && !error.contains(QLatin1Char('/')), qPrintable(error));
     QVERIFY(!Picture::hasFileChoice(wide));
     QCOMPARE(fileState(wide), untouched);
 }

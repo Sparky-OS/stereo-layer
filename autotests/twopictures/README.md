@@ -6,7 +6,7 @@ These are the samples that question was measured on, one per file of row 1311's 
 - `samples/NAME.png`: the sample of each file, lossless.
 - `manifest.tsv`: each sample's kind, verdict, its four counts and figure, and the size of the picture it was made from.
 - `twopicturestest` checks every verdict, and every figure within one block, by the file's name, and the rules no manifest can change: a real pair is never two pictures, and a flat picture of the set always is.
-  It also takes six of them enlarged three times, and a scene seen from two places, through the reduction from a whole picture, gives a transparent pixel one colour, and checks the C function's refusals.
+  It also takes six of them enlarged three times, and a scene seen from two places, through the reduction from a whole picture, gives a transparent pixel one colour, asks drawings in fifteen inks and every real pair on a transparent background (its darkness as the opacity of three inks), and checks the C function's refusals.
 - `unmarkedwidetest` hands each sample to `Picture::fromImages()` as a picture with no mark on a 3D screen, through the public API only, so it also runs on a layer without the question (its red: on 1.25.0 every flat picture of the set is a pair).
 
 ## Kinds
