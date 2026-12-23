@@ -171,7 +171,9 @@ bool writeSizeSaidOtherwise(const QString &path, const QSize &size)
     } else {
         const bool icon = suffix == QLatin1String("ico") || suffix == QLatin1String("cur"), apart = suffix == QLatin1String("jp2") || suffix == QLatin1String("j2k");
         QBuffer buffer(&bytes);
-        if (!picture.save(&buffer, icon ? "png" : apart ? qPrintable(suffix) : suffix == QLatin1String("webp") ? "webp" : "xbm")) {
+        const bool lossless = name.startsWith(QLatin1String("lossless")); // Qt's WebP writer at quality 100: a 'VP8L' chunk
+        if (!picture.save(&buffer, icon ? "png" : apart ? qPrintable(suffix) : suffix == QLatin1String("webp") ? "webp" : "xbm", lossless ? 100 : -1)
+            || (lossless && bytes.mid(12, 4) != "VP8L")) {
             return false;
         }
         buffer.close();
@@ -873,6 +875,7 @@ private Q_SLOTS:
         QTest::newRow("WebP, animated, by ImageMagick") << QStringLiteral("webp-animated-imagemagick.webp") << QSize(640, 512) << 1 << 2 << true << 0 << false;
         QTest::newRow("WebP, animated, cut in the chunk that says its size") << QStringLiteral("webp-animated-pillow.webp") << QSize(640, 512) << 1 << 2 << true << 29 << true;
         QTest::newRow("WebP, still, cut before its size") << QStringLiteral("still.webp") << QSize(640, 512) << 1 << 2 << true << 20 << false;
+        QTest::newRow("WebP, still, lossless, cut before its size") << QStringLiteral("lossless.webp") << QSize(640, 512) << 1 << 2 << true << 20 << false;
         QTest::newRow("ICO, a PNG in it") << QStringLiteral("png.ico") << QSize(640, 512) << 1 << 2 << false << 0 << true;
         QTest::newRow("CUR, a PNG in it") << QStringLiteral("png.cur") << QSize(640, 512) << 1 << 2 << false << 0 << true;
         QTest::newRow("GIF, a first frame smaller than the screen") << QStringLiteral("gif-first-frame-smaller-than-screen.gif") << QSize(2400, 2100) << 19 << 20 << true << 19 << false;
@@ -915,6 +918,68 @@ private Q_SLOTS:
             } else {
                 QVERIFY2(problem.startsWith(QStringLiteral("The picture could not be read: ")) && problem.endsWith(QStringLiteral(" The file may be damaged.")), qPrintable(problem));
             }
+        }
+    }
+
+    // Qt's XBM reader says a size of any file with two definitions of numbers in its first lines (row 1374): of a C header it is
+    // told as before, as damaged; of an XBM, whose array of hexadecimal values follows, it is the picture's
+    void headerThatIsNoPicture_data()
+    {
+        QTest::addColumn<QString>("name");
+        QTest::addColumn<QByteArray>("text");
+        QTest::addColumn<bool>("picture");
+        const QByteArray two = "#define MAX_WIDTH 16384\n#define MAX_HEIGHT 16384\n", bits = "static char p_bits[] = {\n 0x00, 0x01";
+        QTest::newRow("two definitions") << QStringLiteral("limits.h") << two << false;
+        QTest::newRow("two definitions after a comment") << QStringLiteral("limits.h") << QByteArray("/* limits\n   of an encoder */\n") + two << false;
+        QTest::newRow("two definitions and a function") << QStringLiteral("limits.h") << two + "int width(int);\n" << false;
+        QTest::newRow("two definitions and an array of other numbers") << QStringLiteral("limits.c") << two + "static const int steps[] = { 1, 2, 3 };\n" << false;
+        QTest::newRow("two definitions, named as an XBM") << QStringLiteral("limits.xbm") << two << false;
+        QTest::newRow("an XBM cut in its array") << QStringLiteral("p") << two + bits << true;
+        QTest::newRow("an XBM cut in its array, by its ending") << QStringLiteral("p.xbm") << two + bits << true;
+        QTest::newRow("an XBM with a comment and a hot spot") << QStringLiteral("p.txt")
+                                                             << "/* a picture */\n" + two + "#define p_x_hot 3\n#define p_y_hot 4\n/* its bits */\nstatic unsigned char my-p.1_bits[2097152] = { /* a row */ 0x00" << true;
+        QTest::newRow("an XBM of X10, 16 bits a value") << QStringLiteral("p.txt") << two + "static short p_bits[]={0x0000," << true;
+    }
+    void headerThatIsNoPicture()
+    {
+        QFETCH(QString, name);
+        QFETCH(QByteArray, text);
+        QFETCH(bool, picture);
+        const QString path = dir.filePath(name);
+        QFile file(path);
+        QVERIFY(file.open(QIODevice::WriteOnly) && file.write(text) == text.size());
+        file.close();
+        QCOMPARE(QImageReader(path, "xbm").size(), QSize(16384, 16384)); // its reader says so of each
+        QString problem;
+        QVERIFY(Picture::load(path, {}, OutputMode::Stereo, &problem).original.isNull());
+        if (picture) {
+            QVERIFY2(problem.startsWith(QStringLiteral("The picture, 16384 by 16384 pixels, is larger than this program can read.")), qPrintable(problem));
+        } else {
+            QVERIFY2(problem.startsWith(QStringLiteral("The picture could not be read: ")) && problem.endsWith(QStringLiteral(" The file may be damaged.")), qPrintable(problem));
+        }
+    }
+
+    // A PSD whose header says the bitmap mode with 8 bits a channel, which no picture has: its reader says a size and no depth, and
+    // reads it at no limit, so it is damaged and not a picture that may be too large
+    void damagedHeaderThatSaysASize()
+    {
+        const QString path = dir.filePath(QStringLiteral("mode-and-depth.psd"));
+        const char head[] = "8BPS\0\1\0\0\0\0\0\0\0\3\0\0\0\xc8\0\0\1\xe0\0\x08\0\0"; // 3 channels, 200 rows, 480 columns, 8 bits, mode 0
+        const QByteArray bytes = QByteArray(head, 26) + QByteArray(12 + 2 + 3 * 480 * 200, '\0'); // no palette, resources or layers; no compression
+        QFile file(path);
+        QVERIFY(file.open(QIODevice::WriteOnly) && file.write(bytes) == bytes.size());
+        file.close();
+        QImageReader reader(path);
+        QCOMPARE(reader.format(), QByteArray("psd"));
+        QCOMPARE(reader.size(), QSize(480, 200));
+        QCOMPARE(reader.imageFormat(), QImage::Format_Invalid);
+        const int limit = QImageReader::allocationLimit();
+        const auto back = qScopeGuard([limit] { QImageReader::setAllocationLimit(limit); });
+        for (int now : {limit, 0}) {
+            QImageReader::setAllocationLimit(now);
+            QString problem;
+            QVERIFY(Picture::load(path, {}, OutputMode::Stereo, &problem).original.isNull());
+            QVERIFY2(problem.startsWith(QStringLiteral("The picture could not be read: ")) && problem.endsWith(QStringLiteral(" The file may be damaged.")), qPrintable(problem));
         }
     }
 

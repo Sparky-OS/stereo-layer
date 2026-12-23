@@ -22,6 +22,7 @@
 #include <QImageReader>
 #include <QLoggingCategory>
 #include <QPainter>
+#include <QRegularExpression>
 #include <QSet>
 #include <QStandardPaths>
 #include <QUrl>
@@ -748,6 +749,19 @@ struct Extent {
     bool unsettled = false;
 };
 
+// Whether a file goes on as an XBM does after its two size definitions, the lines Qt's reader takes for them: comments and more
+// definitions (a hot spot), then an array whose first value is hexadecimal, which is what that reader looks for next. It says a size
+// after the two lines alone, and so of a C header that begins with any two numbers (row 1374)
+bool goesOnAsXbm(QFile &file)
+{
+    static const QRegularExpression picture(
+        QStringLiteral(R"(^(?:[^#\n][^\n]*+\n|\n)*+#[^\n]*+\n#[^\n]*+\n)"
+                       R"((?:\s++|/\*.*?\*/|//[^\n]*+\n|#define[^\n]*+\n)*+)"
+                       R"([A-Za-z_][^\[\];{}=]*+\[[^\];{}=]*+\][^\[\];{}=]*+=\s*+\{(?:\s++|/\*.*?\*/)*+0[xX])"),
+        QRegularExpression::DotMatchesEverythingOption);
+    return file.seek(0) && picture.match(QString::fromLatin1(file.read(16 * 1024))).hasMatch(); // the reader gives a header 4 KiB
+}
+
 Extent extentOf(const QString &path, const QByteArray &knownFormat)
 {
     // The size and the depth come from the header, read anew: after a read that failed, a format's reader may have neither
@@ -761,9 +775,10 @@ Extent extentOf(const QString &path, const QByteArray &knownFormat)
     if (format.isEmpty()) {
         // No reader knows the file as its own. It is asked by its name's ending (a WBMP cut short still says its size so) and,
         // where that says none, once more as an XBM, whose reader decodes a picture to say that it is one and so knows none that
-        // it refuses for its size. Counted at Qt's least, 32 bits a pixel; one with no size was refused by none for it
-        const QSize named = header.size();
-        return {named.isValid() ? named : QImageReader(path, QByteArrayLiteral("xbm")).size(), 32, 32, false};
+        // it refuses for its size: that size is taken from a file that goes on as an XBM, by its ending too. Counted at Qt's
+        // least, 32 bits a pixel; one with no size was refused by none for it
+        const QSize named = header.format() == "xbm" ? QSize() : header.size();
+        return {named.isValid() || !goesOnAsXbm(file) ? named : QImageReader(path, QByteArrayLiteral("xbm")).size(), 32, 32, false};
     }
     if (format == "heif" || format == "heic" || format == "hej2" || format == "avci") { // one reader, four names
         // Unsettled: its library counts its own planes beside the picture it gives, by the chroma, the depth and the alpha, and
@@ -821,9 +836,9 @@ Extent extentOf(const QString &path, const QByteArray &knownFormat)
     if (format == "dds") {
         return {size, 32, 128, false}; // No pixel format of a DDS is wider than 128 bits (Microsoft's DXGI_FORMAT, DXGI_FORMAT_R32G32B32A32_FLOAT)
     }
-    if (!size.isValid() && header.supportsOption(QImageIOHandler::Size) && header.supportsOption(QImageIOHandler::ImageFormat)) {
-        // A reader that says both of its pictures and neither of this one (TIFF, JPEG, BMP): the header is damaged. That a size
-        // is said and the depth is not was met with no reader that says both but JPS and MPO, above: that half has no row
+    if (header.supportsOption(QImageIOHandler::Size) && header.supportsOption(QImageIOHandler::ImageFormat)) {
+        // A reader that says both of its pictures, and of this one neither (TIFF, JPEG, BMP) or the size alone (a PSD whose colour
+        // mode and depth no picture has together): the header is damaged, and no limit would let it be read
         return {size, 32, 32, false};
     }
     // Unsettled: JPEG XL (its frames may be larger than the picture), XCF (so may its layers), Krita and OpenRaster (no size
