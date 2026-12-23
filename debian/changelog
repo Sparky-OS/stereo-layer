@@ -79,10 +79,12 @@ stereo-layer (1.26.8-1) unstable; urgency=medium
     component). The size and the depth a reader does not say are read from
     the file's own boxes (HEIF, AVIF, JPEG 2000). Where neither says it
     (JPEG XL, DDS, XCF, camera raw, a HEIF near the limit, whose library
-    counts planes of its own, and Krita and OpenRaster, whose reader says no
-    size), a picture between the least and the most it can take gets one new
-    sentence that is true either way: it may be larger than the program can
-    read, or damaged (measured for 42 kinds of file).
+    counts planes of its own), a picture between the least and the most it
+    can take gets one new sentence that is true either way: it may be larger
+    than the program can read, or damaged. So does every Krita and
+    OpenRaster picture, whose reader says no size, and a HEIF file of more
+    than 16 MiB, whose decoder takes no larger coded picture (measured for
+    42 kinds of file).
   * A file that is not there any more when an entry of the per-file menu is
     chosen is named with that reason by every act, also when it was selected
     alone or was left out of the menu's list; the packing, "Not 3D",

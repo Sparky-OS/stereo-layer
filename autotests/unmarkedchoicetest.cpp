@@ -658,6 +658,27 @@ private Q_SLOTS:
         QVERIFY2(problem.startsWith(QStringLiteral("The picture, 1200 by 400 pixels, is larger than this program can read.")), qPrintable(problem));
     }
 
+    // The HEVC decoder of the HEIF reader takes no coded picture of more than 16 MiB, so a file that is larger than that may be
+    // good (measured: 5000x4000 at quality 95, 26.8 MB, which FFmpeg reads), and one that is not is told as damaged
+    void heicOfMoreBytesThanItsDecoderTakes()
+    {
+        const QString path = dir.filePath(QStringLiteral("bytes.heic"));
+        QVERIFY(realPair().scaled(480, 200).save(path));
+        // damaged in its coded picture alone, so that zeros after its end change nothing
+        QFile file(path);
+        QVERIFY(file.open(QIODevice::ReadWrite));
+        const qint64 data = file.readAll().indexOf("mdat") + 4;
+        QVERIFY(data > 4 && file.seek(data) && file.write(QByteArray(file.size() - data, char(0xff))) > 0);
+        file.close();
+        QString problem;
+        QVERIFY(Picture::load(path, {}, OutputMode::Stereo, &problem).original.isNull());
+        QVERIFY2(problem.endsWith(QStringLiteral(" The file may be damaged.")), qPrintable(problem));
+        QVERIFY(QFile::resize(path, 16 * 1024 * 1024 + 1));
+        QVERIFY(Picture::load(path, {}, OutputMode::Stereo, &problem).original.isNull());
+        QCOMPARE(problem,
+            QStringLiteral("The picture, 480 by 200 pixels, could not be read: it may be larger than this program can read, or the file may be damaged. If a picture editor opens the file, save a smaller copy there and use the copy."));
+    }
+
     void noSizeSaid_data()
     {
         QTest::addColumn<QByteArray>("format");

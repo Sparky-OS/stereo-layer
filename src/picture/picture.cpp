@@ -739,13 +739,13 @@ Problem notOpened(const QFile &file)
 
 // What a picture's file says of itself without a decode: its size as shown, and what its reader counts a decode at against
 // the allocation limit, in bits a pixel, the least and the most. The two differ where neither the reader nor the header the
-// layer reads says it. A size that nobody says while the file has the form of its format is unsaid: such a file may be too
-// large (row 1316, continuation 11; the figures are measured per format, stereo-pictures, unmarked-wide-pictures.md).
+// layer reads says it. Unsettled is a file that may be too large whatever these say: a reader that says no size, or one that
+// takes no more than so many bytes of a file (row 1316, continuation 11; the figures are measured per format, stereo-pictures, unmarked-wide-pictures.md).
 struct Extent {
     QSize size;
     int least = 32;
     int most = 64;
-    bool unsaid = false;
+    bool unsettled = false;
 };
 
 Extent extentOf(const QString &path, const QByteArray &knownFormat)
@@ -764,7 +764,8 @@ Extent extentOf(const QString &path, const QByteArray &knownFormat)
         // the picture it gives (37 to 53 bits a pixel for 8 bits a sample, 73 to 105 for more), so the most is twice the least.
         const QSize size = heifShownSize(file);
         const int bits = heifSampleBits(file);
-        return {size, bits > 8 ? 64 : 32, bits == 0 || bits > 8 ? 128 : 64, !size.isValid()};
+        // And its HEVC decoder takes no coded picture of more than 16 MiB (libde265's max_NAL_size_bytes), at any limit of Qt's
+        return {size, bits > 8 ? 64 : 32, bits == 0 || bits > 8 ? 128 : 64, !size.isValid() || file.size() > 16 * 1024 * 1024};
     }
     if (format == "jp2" || format == "j2k") {
         // This reader counts 32 bits for every component, and says no size of a picture that is more than the limit
@@ -810,7 +811,7 @@ Problem notDecoded(const QString &path, const QImageReader &reader)
                 "The picture, %1 by %2 pixels, is larger than this program can read. Save a smaller copy with a picture editor and use the copy.")
                          .arg(extent.size.width())
                          .arg(extent.size.height());
-        } else if (over(extent.most)) {
+        } else if (over(extent.most) || extent.unsettled) {
             person = QCoreApplication::translate("Stereo::Picture",
                 "The picture, %1 by %2 pixels, could not be read: it may be larger than this program can read, or the file may be damaged. If a picture editor opens the file, save a smaller copy there and use the copy.")
                          .arg(extent.size.width())
@@ -822,7 +823,7 @@ Problem notDecoded(const QString &path, const QImageReader &reader)
                    .arg(extent.least)
                    .arg(extent.most)
                    .arg(QImageReader::allocationLimit());
-    } else if (extent.unsaid && limit > 0) {
+    } else if (extent.unsettled && limit > 0) {
         person = QCoreApplication::translate("Stereo::Picture",
             "The picture could not be read: it may be larger than this program can read, or the file may be damaged. If a picture editor opens the file, save a smaller copy there and use the copy.");
         why += QStringLiteral(" (the file does not say its size; the allocation limit of Qt's image readers in this program is %1 MB)").arg(QImageReader::allocationLimit());

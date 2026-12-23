@@ -85,9 +85,9 @@ public:
     // program's allocation limit at the least its reader counts; the reader's reason and that the file may be damaged, where it
     // fits at the most its reader counts; and, between the two or where nobody says the size, that it may be either. The two
     // counts are one where the reader says the depth, and for WebP, GIF, JPS and MPO (8 bits a sample) and AVIF and JPEG 2000
-    // (from their boxes); they differ for HEIF, JPEG XL, DDS, XCF and camera raw, and a Krita or an OpenRaster file says no size.
-    // The layer also writes a warning in the org.sparky.stereo.picture category, with the
-    // path, the size and the limit. problem is empty when there is a picture. No reduced picture is handed over in its place
+    // (from their boxes); they differ for HEIF, JPEG XL, DDS, XCF and camera raw. A Krita or an OpenRaster file says no size,
+    // and a HEIF of more than 16 MiB may be more than its decoder takes: those may be either. The layer also writes a warning
+    // in the org.sparky.stereo.picture category, with the path, the size and the limit. problem is empty when there is a picture. No reduced picture is handed over in its place
     // (row 1316). An unmarked picture is judged and handed over as it is shown, after the file's own orientation (row 1318).
     static Picture load(const QString &path, const Options &options, OutputMode output, QString *problem);
     static Picture load(const QString &path, const Options &options, const DepthOptions &depthOptions, DepthPicture depthPicture, OutputMode output,
