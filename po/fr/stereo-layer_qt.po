@@ -9,6 +9,7 @@ msgstr ""
 "Language: fr\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n > 1);\n"
 "X-Qt-Contexts: true\n"
 
 msgctxt "QObject|"
@@ -164,12 +165,24 @@ msgid "The original picture could not be read completely."
 msgstr "L’image originale n’a pas pu être lue entièrement."
 
 msgctxt "Stereo::PictureSave|"
+msgid "This is a link to the picture, not the picture itself. Save the correction from the picture the link leads to."
+msgstr "Ceci est un lien vers l'image, pas l'image elle-même. Enregistrez la correction depuis l'image vers laquelle mène le lien."
+
+msgctxt "Stereo::PictureSave|"
+msgid "The file is read-only. Allow writing to it in its properties, then save again."
+msgstr "Le fichier est en lecture seule. Dans ses propriétés, autorisez l'écriture, puis enregistrez à nouveau."
+
+msgctxt "Stereo::PictureSave|"
 msgid "Metadata-only save requires a regular file, not a symbolic link."
 msgstr "L’enregistrement des seules métadonnées nécessite un fichier ordinaire, pas un lien symbolique."
 
 msgctxt "Stereo::PictureSave|"
 msgid "The JPEG segments or scan data are truncated or invalid."
 msgstr "Les segments JPEG ou les données de balayage sont tronqués ou invalides."
+
+msgctxt "Stereo::PictureSave|"
+msgid "The picture is stored turned or mirrored in the file, and a 3D mark saved into it would change how it is shown. Save the picture upright with a picture editor first, then save the correction."
+msgstr "L'image est stockée pivotée ou en miroir dans le fichier, et un marqueur 3D enregistré dans ce fichier changerait la façon dont elle est affichée. Enregistrez d'abord l'image à l'endroit avec un éditeur d'images, puis enregistrez la correction."
 
 msgctxt "Stereo::PictureSave|"
 msgid "Lossless JPEG cannot yet be verified by the picture reader; the file was kept."
@@ -220,8 +233,24 @@ msgid "The original picture changed during the save; retry with the current file
 msgstr "L’image originale a changé pendant l’enregistrement ; réessayez avec le fichier actuel."
 
 msgctxt "Stereo::PictureSave|"
+msgid "The file carries the correction now, but the correction kept for it could not be removed: %1. Until it is removed, the picture is shown with both, which exchanges swapped eyes once more. When it can be removed, choose \"Automatic\" and turn off \"Swap left and right eyes\" for this file in \"3D Input Format\"."
+msgstr "Le fichier porte maintenant la correction, mais la correction conservée pour lui n'a pas pu être supprimée : %1. Tant que la correction conservée n'est pas supprimée, l'image est affichée avec les deux, ce qui échange une fois de plus les yeux échangés. Quand cette correction pourra être supprimée, choisissez « Automatique » et désactivez « Échanger les yeux gauche et droit » pour ce fichier dans « Format d'entrée 3D »."
+
+msgctxt "Stereo::PictureSave|"
 msgid "MPO stores separate disparity views; it cannot describe the chosen packing or a monoscopic correction."
 msgstr "MPO stocke des vues de disparité séparées ; il ne peut pas décrire la disposition choisie ni une correction monoscopique."
+
+msgctxt "Stereo::FileChoiceMenu|"
+msgid "%1 was not changed: it is shown flat here. If it holds two views, open it in a picture viewer or video player and choose there how they are arranged."
+msgstr "%1 n'a pas été modifié : il est affiché à plat ici. S'il contient deux vues, ouvrez-le dans une visionneuse d'images ou un lecteur vidéo et choisissez-y leur disposition."
+
+msgctxt "Stereo::FileChoiceMenu|"
+msgid "%1 was not changed: the file is not there any more."
+msgstr "%1 n'a pas été modifié : le fichier n'est plus là."
+
+msgctxt "Stereo::FileChoiceMenu|"
+msgid "The picture is not shown in 3D, so there is no 3D correction to write into it. If it holds two views, choose in \"3D Input Format\" how they are arranged, then save again."
+msgstr "L'image n'est pas affichée en 3D, il n'y a donc aucune correction 3D à y écrire. Si elle contient deux vues, choisissez dans « Format d'entrée 3D » leur disposition, puis enregistrez à nouveau."
 
 msgctxt "Stereo::FileChoiceMenu|"
 msgid "3D Input Format"
@@ -355,13 +384,29 @@ msgctxt "Stereo::FileChoiceMenu|"
 msgid "%1 was not changed and its correction is kept: %2"
 msgstr "%1 n'a pas été modifié et sa correction est conservée : %2"
 
+msgctxt "Stereo::FileChoiceMenu|"
+msgid "%1 was not changed: no 3D correction is kept for it, so there is nothing to save."
+msgstr "%1 n'a pas été modifié : aucune correction 3D n'est conservée pour lui, il n'y a donc rien à enregistrer."
+
 msgctxt "Stereo::Picture|"
 msgid "The choice for this file cannot be kept in %1: %2."
 msgstr "Le choix pour ce fichier ne peut pas être conservé dans %1 : %2."
 
 msgctxt "Stereo::Picture|"
+msgid "A choice cannot be kept for this file, because its name, or the name of a folder it is in, holds a line break. Rename it, then choose again."
+msgstr "Aucun choix ne peut être conservé pour ce fichier, car son nom, ou celui d'un dossier qui le contient, comporte un saut de ligne. Modifiez ce nom, puis choisissez à nouveau."
+
+msgctxt "Stereo::Picture|"
+msgid "The choice for this file cannot be kept: %1."
+msgstr "Le choix pour ce fichier ne peut pas être conservé : %1."
+
+msgctxt "Stereo::Picture|"
 msgid "This file has no 3D correction to save."
 msgstr "Ce fichier n'a aucune correction 3D à enregistrer."
+
+msgctxt "Stereo::Picture|"
+msgid "A correction can be saved into JPEG, JPS, MPO and PNG pictures only, and this file has another format. To have it in a file, save a copy of the picture as JPEG or PNG, choose the correction for the copy and save it there."
+msgstr "Une correction ne peut être enregistrée que dans des images JPEG, JPS, MPO et PNG, et ce fichier a un autre format. Pour l'avoir dans un fichier, enregistrez une copie de l'image en JPEG ou PNG, choisissez la correction pour la copie et enregistrez-la dans cette copie."
 
 msgctxt "Stereo::Picture|"
 msgid "A correction can be saved into JPEG, JPS, MPO and PNG pictures only; this file has another format."
@@ -391,9 +436,65 @@ msgctxt "Stereo::FileChoiceMenu|"
 msgid "%1 (one view shown here)"
 msgstr "%1 (une seule vue affichée ici)"
 
+msgctxt "Stereo::FileChoiceMenu|"
+msgid "%1 was not changed: this arrangement of the views is for videos only, and this file is a picture."
+msgstr "%1 n'a pas été modifié : cette disposition des vues est réservée aux vidéos, et ce fichier est une image."
+
+msgctxt "Stereo::FileChoiceMenu|"
+msgid "The eyes of %1 were not swapped: it is set to \"Not 3D\". Choose in \"3D Input Format\" how its views are arranged, then swap them."
+msgstr "Les yeux de %1 n'ont pas été échangés : il est réglé sur « Pas en 3D ». Choisissez dans « Format d'entrée 3D » la disposition de ses vues, puis échangez les yeux."
+
+msgctxt "Stereo::FileChoiceMenu|"
+msgid "The eyes of %1 were not swapped: among several files, this program cannot tell whether it is shown in 3D. Swap them with only this file selected. (%2)"
+msgstr "Les yeux de %1 n'ont pas été échangés : quand plusieurs fichiers sont sélectionnés, ce programme ne peut pas savoir si ce fichier est affiché en 3D. Échangez les yeux en ne sélectionnant que ce fichier. (%2)"
+
+msgctxt "Stereo::FileChoiceMenu|"
+msgid "The eyes of %1 were not swapped: the file is not there any more."
+msgstr "Les yeux de %1 n'ont pas été échangés : le fichier n'est plus là."
+
+msgctxt "Stereo::FileChoiceMenu|"
+msgid "The eyes of %1 were not swapped: it is shown flat here. If it holds two views, choose in \"3D Input Format\" how they are arranged, then swap them."
+msgstr "Les yeux de %1 n'ont pas été échangés : il est affiché à plat ici. S'il contient deux vues, choisissez dans « Format d'entrée 3D » leur disposition, puis échangez les yeux."
+
+msgctxt "Stereo::FileChoiceMenu|"
+msgid "The size of the views was not changed for %1. It can be chosen only for a picture without a 3D mark that is set to side by side or top and bottom in \"3D Input Format\"."
+msgstr "La taille des vues n'a pas été changée pour %1. Elle ne peut être choisie que pour une image sans marqueur 3D réglée sur côte à côte ou dessus-dessous dans « Format d'entrée 3D »."
+
+msgctxt "Stereo::FileChoiceMenu|"
+msgid "The size of the views was not changed for %1: the file is not there any more."
+msgstr "La taille des vues n'a pas été changée pour %1 : le fichier n'est plus là."
+
+msgctxt "Stereo::FileChoiceMenu|"
+msgid "%1 was not changed: it has no 3D correction to save any more. Another program removed or saved it."
+msgstr "%1 n'a pas été modifié : il n'a plus de correction 3D à enregistrer. Un autre programme l'a supprimée ou enregistrée."
+
+msgctxt "Stereo::FileChoiceMenu|"
+msgid "A correction can be saved into pictures only, and this is a video. The correction kept for it still applies."
+msgstr "Une correction ne peut être enregistrée que dans des images, et ceci est une vidéo. La correction conservée pour elle s'applique toujours."
+
 msgctxt "Stereo::Picture|"
 msgid "The 3D choice of this file could not follow it to %1: %2."
 msgstr "Le choix 3D de ce fichier n'a pas pu le suivre vers %1 : %2."
+
+msgctxt "Stereo::Picture|"
+msgid "The picture could not be opened: %1"
+msgstr "L'image n'a pas pu être ouverte : %1"
+
+msgctxt "Stereo::Picture|"
+msgid "The picture could not be read: %1 The file may be damaged."
+msgstr "L'image n'a pas pu être lue : %1 Le fichier est peut-être endommagé."
+
+msgctxt "Stereo::Picture|"
+msgid "The picture, %1 by %2 pixels, is larger than this program can read. Save a smaller copy with a picture editor and use the copy."
+msgstr "L'image, de %1 sur %2 pixels, est plus grande que ce que ce programme peut lire. Enregistrez une copie plus petite avec un éditeur d'images et utilisez la copie."
+
+msgctxt "Stereo::Picture|"
+msgid "The picture, %1 by %2 pixels, could not be read: it may be larger than this program can read, or the file may be damaged. If a picture editor opens the file, save a smaller copy there and use the copy."
+msgstr "L'image, de %1 sur %2 pixels, n'a pas pu être lue : elle est peut-être plus grande que ce que ce programme peut lire, ou le fichier est peut-être endommagé. Si un éditeur d'images ouvre le fichier, enregistrez-y une copie plus petite et utilisez la copie."
+
+msgctxt "Stereo::Picture|"
+msgid "The picture could not be read: it may be larger than this program can read, or the file may be damaged. If a picture editor opens the file, save a smaller copy there and use the copy."
+msgstr "L'image n'a pas pu être lue : elle est peut-être plus grande que ce que ce programme peut lire, ou le fichier est peut-être endommagé. Si un éditeur d'images ouvre le fichier, enregistrez-y une copie plus petite et utilisez la copie."
 
 msgctxt "Stereo::FileChoiceMoves|"
 msgid "The 3D choice of a file cannot follow the file when it is renamed or moved: the session bus cannot be reached (%1)."
@@ -486,6 +587,12 @@ msgstr "Vues en taille réelle"
 msgctxt "Stereo::FileChoiceMenu|"
 msgid "Half size views were squeezed into one picture's frame, as a 3D television or a game saves them, and each is shown at the frame's shape; full size views are whole pictures, each shown at its own shape. The size is guessed from the picture's shape; the choice is kept with the program's own state: the file is not changed."
 msgstr "Les vues de demi-taille ont été comprimées dans le cadre d’une seule image, comme les enregistre un téléviseur 3D ou un jeu, et chacune est affichée à la forme du cadre ; les vues en taille réelle sont des images entières, chacune affichée à sa propre forme. La taille est déduite de la forme de l’image ; le choix est conservé dans l’état propre du programme : le fichier n’est pas modifié."
+
+msgctxt "Stereo::FileChoiceMenu|"
+msgid "%n more files were not changed either. Select fewer files to read the reason for each."
+msgid_plural "%n more files were not changed either. Select fewer files to read the reason for each."
+msgstr[0] "%n autre fichier n'a pas été modifié non plus. Sélectionnez moins de fichiers pour lire la raison propre à chacun."
+msgstr[1] "%n autres fichiers n'ont pas été modifiés non plus. Sélectionnez moins de fichiers pour lire la raison propre à chacun."
 
 msgctxt "Stereo::PictureSave|"
 msgid "This picture's views are half size, and the 3D mark this save writes cannot say so: saved into the file, each view would be shown squeezed. The correction stays kept for this file."

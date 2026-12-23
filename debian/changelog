@@ -1,3 +1,24 @@
+stereo-layer (1.26.11-1) unstable; urgency=medium
+
+  * The 26 sentences that 1.26.1 to 1.26.10, never released, added to the
+    per-file menu, the save and the reason a picture is not read are in the
+    nine languages beside English, one of them with number forms (row 1373).
+    They were entered with tools/enter-translations.py, which refuses a text
+    whose sum, English or placeholders are not the reviewed ones,
+    and number forms where the catalogue's header has no rule for them; the
+    nine headers have it now (Plural-Forms), which the build of stereo-gtk
+    asks for.
+  * A file that only begins like an XBM, with two definitions of numbers (a
+    C header), is no longer told as a picture too large, by those numbers as
+    its size: 1.26.10, never released, did so. An XBM's size is taken where
+    its array of hexadecimal values follows, also by the ending .xbm
+    (row 1374).
+  * A picture whose reader says a size and no pixel format, where that reader
+    says both of its pictures (a PSD in bitmap mode with 8 bits a channel), is
+    told as damaged; it was told as damaged or too large.
+
+ -- Daniel Ramos (Capitain Jack) <Capitain_Jack@yahoo.com>  Wed, 23 Dec 2026 17:08:54 +0000
+
 stereo-layer (1.26.10-1) unstable; urgency=medium
 
   * A picture that cannot be read is told by the size its reader takes, not

@@ -241,6 +241,20 @@ private Q_SLOTS:
             }
         }
     }
+    // A HEIF cut in its 'meta' box says nothing by it, also where the cut falls between two of its boxes and what is left reads
+    // whole: whether a box that is gone changes the picture is not known
+    void cutBetweenTheBoxesOfMeta()
+    {
+        QByteArray cut = file(ispe(4032, 3024), QByteArray("\2", 1));
+        const qsizetype meta = cut.indexOf("meta") - 4;
+        const quint32 size = qFromBigEndian<quint32>(cut.constData() + meta);
+        cut.truncate(meta + size);
+        QBuffer device(&cut);
+        QVERIFY(device.open(QIODevice::ReadOnly));
+        QCOMPARE(Stereo::heifShownSize(device), QSize(4032, 3024)); // the whole box
+        qToBigEndian(quint32(size + 16), cut.data() + meta); // one more box of 16 bytes was in it
+        QCOMPARE(Stereo::heifShownSize(device), QSize());
+    }
     // every cut and every changed byte of the boxes is survived: a size or none, never a read outside the file
     void damaged()
     {
