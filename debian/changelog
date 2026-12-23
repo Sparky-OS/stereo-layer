@@ -1,3 +1,25 @@
+stereo-layer (1.26.10-1) unstable; urgency=medium
+
+  * A picture that cannot be read is told by the size its reader takes, not
+    by the one it says, in five kinds of file that 1.26.9, never released,
+    told wrongly (row 1366):
+    - an animated WebP over the allocation limit, whose reader says no size,
+      was called damaged: its canvas is read from the file's VP8X chunk, and
+      one cut in that chunk may be either;
+    - an ICO and a CUR, whose reader says the entry of their directory (256
+      pixels a side at the most) and takes the PNG in them whole, were called
+      damaged: they may be either, and no size is told;
+    - a GIF whose first frame is smaller than its logical screen was called
+      damaged: the screen is what its reader takes;
+    - a large XBM with another ending or none was called damaged: a file no
+      reader knows is asked for its size once more as an XBM;
+    - a damaged JPEG 2000 whose samples stand more than one step apart in the
+      grid was told as too large, by the grid's size: its samples count.
+  * The size and the components of a JPEG 2000 are read from its codestream,
+    in a JP2 too.
+
+ -- Daniel Ramos (Capitain Jack) <Capitain_Jack@yahoo.com>  Wed, 23 Dec 2026 11:47:43 +0000
+
 stereo-layer (1.26.9-1) unstable; urgency=medium
 
   * Since 1.26.0, which is staged and not published (1.25.0 is); 1.26.1 to
@@ -73,8 +95,9 @@ stereo-layer (1.26.9-1) unstable; urgency=medium
     a picture that cannot be opened or read included; a picture over the
     program's allocation limit is told by its size, when it is opened and at
     the save, and Qt's words about the limit stay in the log. A
-    picture is called damaged alone only where its reader's count is stated
-    and it fits: Qt gives the pixel format (counted at its depth, 32 bits a
+    picture is called damaged alone where its reader's count is stated
+    and it fits (in 1.26.9 five kinds of file were still told wrongly: see
+    1.26.10): Qt gives the pixel format (counted at its depth, 32 bits a
     pixel at the least), the format fixes it (WebP, GIF, JPS and MPO, 8 bits
     a sample; DDS, 128 bits a pixel at the most) or the file's boxes do
     (JPEG 2000, 32 bits for each component). HEIF, AVIF, JPEG XL, XCF, Krita,

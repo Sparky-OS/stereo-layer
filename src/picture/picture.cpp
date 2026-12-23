@@ -753,11 +753,17 @@ Extent extentOf(const QString &path, const QByteArray &knownFormat)
     // The size and the depth come from the header, read anew: after a read that failed, a format's reader may have neither
     // left (Qt's PNG reader, row 1316)
     const QByteArray format = knownFormat.isEmpty() ? QImageReader(path).format() : knownFormat;
-    // Qt's XBM reader decodes the picture to say that it is one, so one that is refused is no picture to it: asked by its name
     QImageReader header(path, format.isEmpty() ? QFileInfo(path).suffix().toLatin1().toLower() : format);
     QFile file(path);
     if (!file.open(QIODevice::ReadOnly)) {
         return {};
+    }
+    if (format.isEmpty()) {
+        // No reader knows the file as its own. It is asked by its name's ending (a WBMP cut short still says its size so) and,
+        // where that says none, once more as an XBM, whose reader decodes a picture to say that it is one and so knows none that
+        // it refuses for its size. Counted at Qt's least, 32 bits a pixel; one with no size was refused by none for it
+        const QSize named = header.size();
+        return {named.isValid() ? named : QImageReader(path, QByteArrayLiteral("xbm")).size(), 32, 32, false};
     }
     if (format == "heif" || format == "heic" || format == "hej2" || format == "avci") { // one reader, four names
         // Unsettled: its library counts its own planes beside the picture it gives, by the chroma, the depth and the alpha, and
@@ -770,13 +776,37 @@ Extent extentOf(const QString &path, const QByteArray &knownFormat)
         return {header.size(), heifSampleBits(file) > 8 ? 64 : 32, 0, true};
     }
     if (format == "jp2" || format == "j2k") {
-        // Exact: this reader counts 32 bits for every component the file's boxes say. A size nobody says is unsettled
+        // Exact: this reader counts 32 bits for every component the codestream says. A size nobody says is unsettled
         int components = 0;
         const QSize size = jp2Size(file, &components);
         const int bits = std::max(32, components * 32);
         return {size, bits, bits, !size.isValid()};
     }
-    const QSize size = header.size();
+    if (format == "ico") { // a CUR too
+        // Unsettled: its reader says the size and the depth of the entry in the file's directory, 256x256 at the most, and
+        // takes a PNG in it whole, as large as that is. The size it says is not told
+        return {QSize(), 32, 0, true};
+    }
+    QSize size = header.size();
+    if (format == "gif") {
+        // Its reader takes the logical screen (bytes 6 to 9), or the first frame along a side of 0, and says that frame's size
+        // where the screen is more than 2000 pixels a side and more than ten times the frame
+        const QByteArray screen = file.seek(6) ? file.read(4) : QByteArray();
+        if (screen.size() == 4) {
+            const int width = qFromLittleEndian<quint16>(screen.constData()), height = qFromLittleEndian<quint16>(screen.constData() + 2);
+            size = QSize(width ? width : size.width(), height ? height : size.height());
+        }
+    }
+    if (format == "webp" && !size.isValid()) {
+        // Its reader takes an animated picture whole to say its size, so it says none of one it refuses: the file's 'VP8X' chunk
+        // does, the canvas' sides less one in 24 bits each (RFC 9649, 2.7). A still one ('VP8 ', 'VP8L') is not taken for that
+        const QByteArray chunk = file.seek(12) ? file.read(18) : QByteArray();
+        if (chunk.startsWith("VP8X") && chunk.size() == 18) {
+            size = QSize(int(qFromLittleEndian<quint32>(chunk.constData() + 11) >> 8) + 1, int(qFromLittleEndian<quint32>(chunk.constData() + 14) >> 8) + 1);
+        } else if (!chunk.startsWith("VP8 ") && !chunk.startsWith("VP8L")) {
+            return {size, 32, 0, true}; // Unsettled: whether it is animated is not said
+        }
+    }
     const QImage::Format pixels = header.imageFormat();
     if (pixels != QImage::Format_Invalid) {
         // Exact, what Qt counts: the depth the reader says, but never less than 32 bits a pixel ("The memory requirements are
@@ -791,11 +821,10 @@ Extent extentOf(const QString &path, const QByteArray &knownFormat)
     if (format == "dds") {
         return {size, 32, 128, false}; // No pixel format of a DDS is wider than 128 bits (Microsoft's DXGI_FORMAT, DXGI_FORMAT_R32G32B32A32_FLOAT)
     }
-    if (format.isEmpty()) {
-        return {size, 32, 32, false}; // No reader knows the file as its own, so none refused it for its size
-    }
     if (!size.isValid() && header.supportsOption(QImageIOHandler::Size) && header.supportsOption(QImageIOHandler::ImageFormat)) {
-        return {size, 32, 32, false}; // A reader that says both of its pictures and neither of this one (TIFF, JPEG, BMP): the header is damaged
+        // A reader that says both of its pictures and neither of this one (TIFF, JPEG, BMP): the header is damaged. That a size
+        // is said and the depth is not was met with no reader that says both but JPS and MPO, above: that half has no row
+        return {size, 32, 32, false};
     }
     // Unsettled: JPEG XL (its frames may be larger than the picture), XCF (so may its layers), Krita and OpenRaster (no size
     // said), camera raw, and any reader that is added and says no pixel format
