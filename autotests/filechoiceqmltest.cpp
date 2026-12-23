@@ -1560,7 +1560,13 @@ private Q_SLOTS:
         entry(menu, QStringLiteral("Side by side, left eye first"))->trigger();
         QCOMPARE(changed, QStringList{pair});
         QVERIFY2(told.isEmpty(), qPrintable(told.join(QLatin1Char('\n'))));
-        QVERIFY(Picture::setFileChoice(pair, {}));
+        // what is kept is now as a packing asks, which would hide a second answer; the save asks nothing of that kind
+        changed.clear();
+        Q_EMIT menu.aboutToShow();
+        entry(menu, QStringLiteral("Save the correction into the file"))->trigger();
+        QCOMPARE(changed, QStringList{pair});
+        QVERIFY2(told.isEmpty(), qPrintable(told.join(QLatin1Char('\n'))));
+        QVERIFY(!Picture::hasFileChoice(pair));
     }
     // API 1.26.6 ends
 
