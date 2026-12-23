@@ -1,7 +1,7 @@
-stereo-layer (1.26.6-1) unstable; urgency=medium
+stereo-layer (1.26.7-1) unstable; urgency=medium
 
   * Since 1.26.0, which is staged and not published (1.25.0 is); 1.26.1 to
-    1.26.5 were built and never released.
+    1.26.6 were built and never released.
   * A picture with transparency is compared as it shows over black and over
     white, and is flat when its halves are two pictures over either: over
     black alone a black drawing on a transparent background had no edge
@@ -51,6 +51,14 @@ stereo-layer (1.26.6-1) unstable; urgency=medium
   * A save that wrote the file and could not remove the choice kept for it
     says so, and what to do: until it is removed the picture is shown with
     both (row 1316).
+  * Every act of the per-file menu answers for every selected file, the
+    packing, "Not 3D", the swap, the size of the views and the save alike:
+    with several files selected, each one gets the act or is named with its
+    reason in the one message. A flat picture beside a pair at the swap or
+    the save, a picture with nothing to save, and (except when a packing was
+    chosen) the files a program shows flat and leaves out of the menu's list
+    were passed over without a word. What is as the person asked for it already needs no word
+    (row 1316).
   * A swap on a file set to "Not 3D", and a size of the views chosen for a
     file that has none, or that is gone, are answered in place of doing
     nothing in silence (row 1316).
@@ -65,7 +73,9 @@ stereo-layer (1.26.6-1) unstable; urgency=medium
     a picture that cannot be opened or read included; a picture over the
     program's allocation limit is told by its size, whatever its format and
     depth, when it is opened and at the save, and Qt's words about the limit
-    stay in the log. A choice the store does not take says why, not where
+    stay in the log. What it takes is counted as Qt counts it, at 32 bits a
+    pixel or the picture's own depth where that is more, so a large grey,
+    palette or one-bit picture is not told as damaged. A choice the store does not take says why, not where
     the store is. The refusals of a picture stored turned, of
     another format, of a picture not shown in 3D and of a link say what to
     do; a video has its own sentence (row 1316).
@@ -119,7 +129,7 @@ stereo-layer (1.26.6-1) unstable; urgency=medium
     what cannot be read or written fail when the superuser runs them, where
     they were skipped.
 
- -- Daniel Ramos (Capitain Jack) <Capitain_Jack@yahoo.com>  Tue, 22 Dec 2026 18:30:47 +0000
+ -- Daniel Ramos (Capitain Jack) <Capitain_Jack@yahoo.com>  Wed, 23 Dec 2026 00:44:39 +0000
 
 stereo-layer (1.26.0-1) unstable; urgency=medium
 

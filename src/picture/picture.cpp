@@ -745,10 +745,11 @@ Problem notDecoded(const QString &path, const QImageReader &reader)
     // have neither left (Qt's PNG reader, row 1316)
     QImageReader header(path, reader.format());
     if (const QSize size = header.size(); size.isValid()) {
-        // what a decode takes: the picture's pixels at their own depth (Qt's 32 bits where the reader does not say), against
-        // what this program's readers may take (0: no limit)
+        // what a decode is counted at, against what this program's readers may take (0: no limit): the picture's own depth,
+        // but never less than 32 bits a pixel ("The memory requirements are calculated for a minimum of 32 bits per pixel",
+        // QImageReader::setAllocationLimit()), so a grey, a palette and a one-bit picture count as large as one in colour
         const QImage::Format format = header.imageFormat();
-        const qint64 depth = format == QImage::Format_Invalid ? 32 : QImage(1, 1, format).depth();
+        const qint64 depth = std::max(32, format == QImage::Format_Invalid ? 32 : QImage(1, 1, format).depth());
         const qint64 limit = QImageReader::allocationLimit();
         if (limit > 0 && qint64(size.width()) * size.height() * depth / 8 > limit * 1024 * 1024) {
             person = QCoreApplication::translate("Stereo::Picture",

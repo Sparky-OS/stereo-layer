@@ -6,6 +6,7 @@
 #include <QObject>
 #include <QSet>
 #include <QStringList>
+#include <functional>
 
 namespace Stereo
 {
@@ -73,7 +74,7 @@ public:
     void setFiles(const QStringList &paths, bool video, const QStringList &pairs);
     // The same for a selection of pictures and videos together: video is the kind of the first file, which decides the list
     // shown, others are the files of the other kind among paths, and leftOut are further files of the selection the program
-    // shows flat and offers no list for: they are given no packing, and each is named with that reason when one is chosen
+    // shows flat and offers no list for: no act changes them, and each act names them with that reason
     void setFiles(const QStringList &paths, bool video, const QStringList &pairs, const QStringList &others, const QStringList &leftOut);
     void setShownAsOneView(const QList<Picture::Layout> &layouts);
     QList<Picture::Layout> shownAsOneView() const;
@@ -100,7 +101,9 @@ public:
     bool halfViews() const;
 
     // The person's acts; each keeps the choice of every file, says changed() for those that were kept and then failed(),
-    // once for the act, for those that could not be: one message with a line for each file (tell()).
+    // once for the act, for those that were not: one message with a line for each file (tell()). With several files selected
+    // each one gets the act or is named with its reason, whatever the act (answers()); one that is as the person asked for it
+    // already (a swap in the wished state) needs no word.
     void choose(int index);
     void setSwapEyes(bool swap);
     // Keeps half (true) or full size views for every file whose views have a size to choose; one that has none (any more) is
@@ -125,6 +128,24 @@ private:
         QString file;
         QString said;
     };
+    // A file of an act, with every name the person selected for it
+    struct ActFile {
+        QString path;
+        QStringList names;
+    };
+    // An act on the files of the list: the names of those it changed, the reasons it gave in the order of the files, and the
+    // files that are as the person asked for them already
+    struct Act {
+        QList<ActFile> files;
+        QStringList done;
+        QList<Reason> reasons;
+        QSet<QString> asAsked;
+    };
+    static QList<ActFile> actFiles(const QStringList &paths);
+    // The act's reasons and those of the files it left as they were without one: the rule every act has (filechoicelist.cpp)
+    QList<Reason> answers(const Act &act, const std::function<QString(const ActFile &)> &unchanged,
+        const std::function<bool(const Picture::Options &)> &keptAsAsked) const;
+    void finish(const Act &act, const std::function<QString(const ActFile &)> &unchanged, const std::function<bool(const Picture::Options &)> &keptAsAsked);
     // failed() for the whole act: the reasons, a line for each file, in one message
     void tell(const QList<Reason> &reasons);
     bool isVideo(const QString &file) const;

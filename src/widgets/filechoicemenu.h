@@ -71,7 +71,7 @@ public:
     // list; otherKind names the files among paths that are of the other kind, so that each act treats a file as what it is: a
     // packing only a video has is not given to a picture, a correction is not saved into a video, and failed() names that file
     // with the reason. leftOut are the further pictures and videos of the selection the program shows flat and offers no
-    // menu for: a packing chosen for the others is not given to them, and failed() says so.
+    // menu for: no act on the others changes them, and failed() says so for each act.
     void setFiles(const QStringList &paths, Content content, const QStringList &shownAsPair, const QStringList &otherKind, const QStringList &leftOut);
 
     // The packings the program cannot show in 3D where this menu is: their entries stay and say that one view is

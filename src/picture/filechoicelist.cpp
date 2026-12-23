@@ -67,15 +67,25 @@ QString nameForPerson(const QString &file)
     return name.replace(QLatin1Char('<'), QStringLiteral("<\u2060")).replace(QLatin1String("&lt;"), QStringLiteral("&\u2060lt;"));
 }
 
+// What a file the program shows flat and has no list for is told, whatever the act (answers())
+QString leftOutReason(const QString &file)
+{
+    return QCoreApplication::translate("Stereo::FileChoiceMenu",
+        "%1 was not changed: it is shown flat here. If it holds two views, open it in a picture viewer or video player and choose there how they are arranged.").arg(nameForPerson(file));
+}
+
+// The save's answer for a picture shown flat
+QString notShownIn3D()
+{
+    return QCoreApplication::translate("Stereo::FileChoiceMenu",
+        "The picture is not shown in 3D, so there is no 3D correction to write into it. If it holds two views, choose in \"3D Input Format\" how they are arranged, then save again.");
+}
+}
+
 // The files of one act: each file once, with every name the person selected for it (row 1316). The per-file store is keyed by
 // the file itself, so a picture and a link to it are one file: asked twice, the second answer would speak of what the first
 // had just done. The name told, and written through, is the file's own where it is among them, else the first.
-struct ActFile {
-    QString path;
-    QStringList names;
-};
-
-QList<ActFile> actFiles(const QStringList &paths)
+QList<FileChoiceList::ActFile> FileChoiceList::actFiles(const QStringList &paths)
 {
     QList<ActFile> files;
     QHash<QString, qsizetype> places;
@@ -99,6 +109,36 @@ QList<ActFile> actFiles(const QStringList &paths)
     }
     return files;
 }
+
+// The one place that says what every act says of the files it left as they were (row 1316, continuation 10): with several
+// files selected, each got the act (done), is as the person asked for it already (asAsked), or is told of. A file of the list
+// that the act gave no reason for gets unchanged's; one the program left out of the list gets the reason that it is shown
+// flat, unless what is kept for it is already what the act asks for (keptAsAsked). The reasons stand in the order of the
+// selection's list, the files left out after it. One file selected alone keeps the answer the act has for it.
+QList<FileChoiceList::Reason> FileChoiceList::answers(const Act &act, const std::function<QString(const ActFile &)> &unchanged,
+    const std::function<bool(const Picture::Options &)> &keptAsAsked) const
+{
+    const QList<ActFile> selected = actFiles(m_files + m_leftOut);
+    if (selected.size() < 2) {
+        return act.reasons;
+    }
+    const QSet<QString> done(act.done.cbegin(), act.done.cend()), list(m_files.cbegin(), m_files.cend());
+    QList<Reason> all;
+    auto given = act.reasons.cbegin(); // in the order of the files
+    for (const ActFile &file : act.files) {
+        if (given != act.reasons.cend() && given->file == file.path) {
+            all.append(*given++);
+        } else if (!done.contains(file.path) && !act.asAsked.contains(file.path)) {
+            all.append({file.path, unchanged(file)});
+        }
+    }
+    for (const ActFile &file : selected) {
+        const bool listed = std::any_of(file.names.cbegin(), file.names.cend(), [&list](const QString &name) { return list.contains(name); });
+        if (!listed && !keptAsAsked(Picture::fileChoice(file.path))) {
+            all.append({file.path, leftOutReason(file.path)});
+        }
+    }
+    return all;
 }
 
 FileChoiceList::FileChoiceList(QObject *parent)
@@ -445,13 +485,11 @@ void FileChoiceList::choose(int index)
         return;
     }
     const Entry entry = m_entries.at(index);
-    QStringList done;
-    QList<Reason> reasons;
-    const QList<ActFile> files = actFiles(m_files);
-    for (const ActFile &file : files) {
+    Act act{actFiles(m_files), {}, {}, {}};
+    for (const ActFile &file : std::as_const(act.files)) {
         if (entry.videoOnly && !isVideo(file.path)) {
             // offered for a video, with a picture selected beside it
-            reasons.append({file.path, QCoreApplication::translate("Stereo::FileChoiceMenu",
+            act.reasons.append({file.path, QCoreApplication::translate("Stereo::FileChoiceMenu",
                 "%1 was not changed: this arrangement of the views is for videos only, and this file is a picture.").arg(nameForPerson(file.path))});
             continue;
         }
@@ -462,39 +500,28 @@ void FileChoiceList::choose(int index)
         choice.view = entry.view;
         QString error;
         if (Picture::setFileChoice(file.path, choice, &error)) {
-            done += file.names;
+            act.done += file.names;
         } else {
-            reasons.append({file.path, nameForPerson(file.path) + QLatin1String(": ") + error});
+            act.reasons.append({file.path, nameForPerson(file.path) + QLatin1String(": ") + error});
         }
     }
-    // what the program shows flat and has no list for stays as it is, which "Automatic" and "Not 3D" would leave it at too
-    if (entry.layout != Layout::None || entry.anaglyph != Anaglyph::None) {
-        for (const QString &file : std::as_const(m_leftOut)) {
-            reasons.append({file, QCoreApplication::translate("Stereo::FileChoiceMenu",
-                "%1 was not changed: it is shown flat here. If it holds two views, open it in a picture viewer or video player and choose there how they are arranged.").arg(nameForPerson(file))});
-        }
-    }
-    refresh();
-    if (!done.isEmpty()) {
-        Q_EMIT changed(done);
-    }
-    tell(reasons);
+    // every file of the list has its answer by now; "Automatic" asks for what a file without a choice has already
+    finish(act, [](const ActFile &file) { return leftOutReason(file.path); }, [&entry](const Picture::Options &kept) { return sameInput(entry, kept); });
 }
 
 void FileChoiceList::setSwapEyes(bool swap)
 {
-    QStringList done;
-    QList<Reason> reasons;
-    const QList<ActFile> files = actFiles(m_files);
-    for (const ActFile &file : files) {
+    Act act{actFiles(m_files), {}, {}, {}};
+    for (const ActFile &file : std::as_const(act.files)) {
         Picture::Options choice = Picture::fileChoice(file.path);
         if (choice.swapEyes == swap) {
-            continue; // as the person asked for it already
+            act.asAsked.insert(file.path);
+            continue;
         }
         // a swap is written only into a file shown as a pair (row 1316: one in a list of several is no word for a flat
         // picture beside it); a kept swap can always be taken back
         if (swap && choice.view == View::Mono) {
-            reasons.append({file.path, QCoreApplication::translate("Stereo::FileChoiceMenu",
+            act.reasons.append({file.path, QCoreApplication::translate("Stereo::FileChoiceMenu",
                 "The eyes of %1 were not swapped: it is set to \"Not 3D\". Choose in \"3D Input Format\" how its views are arranged, then swap them.").arg(nameForPerson(file.path))});
             continue;
         }
@@ -503,9 +530,10 @@ void FileChoiceList::setSwapEyes(bool swap)
             return !swap || shownAsPairForWriting(name, choice, &problem);
         });
         if (!pair) {
-            // never dropped without a word: a file the layer cannot judge (a video, a damaged picture) says so
+            // never dropped without a word: a file the layer cannot judge (a video, a damaged picture) says so, and one that is
+            // flat gets its reason below
             if (!problem.isEmpty()) {
-                reasons.append({file.path, QCoreApplication::translate("Stereo::FileChoiceMenu",
+                act.reasons.append({file.path, QCoreApplication::translate("Stereo::FileChoiceMenu",
                     "The eyes of %1 were not swapped: among several files, this program cannot tell whether it is shown in 3D. Swap them with only this file selected. (%2)")
                         .arg(nameForPerson(file.path), problem)});
             }
@@ -514,65 +542,68 @@ void FileChoiceList::setSwapEyes(bool swap)
         choice.swapEyes = swap;
         QString error;
         if (Picture::setFileChoice(file.path, choice, &error)) {
-            done += file.names;
+            act.done += file.names;
         } else {
-            reasons.append({file.path, nameForPerson(file.path) + QLatin1String(": ") + error});
+            act.reasons.append({file.path, nameForPerson(file.path) + QLatin1String(": ") + error});
         }
     }
-    refresh();
-    if (!done.isEmpty()) {
-        Q_EMIT changed(done);
-    }
-    tell(reasons);
+    finish(act, [](const ActFile &file) {
+        return QCoreApplication::translate("Stereo::FileChoiceMenu",
+            "The eyes of %1 were not swapped: it is shown flat here. If it holds two views, choose in \"3D Input Format\" how they are arranged, then swap them.").arg(nameForPerson(file.path));
+    }, [swap](const Picture::Options &kept) { return kept.swapEyes == swap; });
 }
 
 void FileChoiceList::setHalfViews(bool half)
 {
     const Picture::ViewSize size = half ? Picture::ViewSize::Half : Picture::ViewSize::Full;
-    QStringList done;
-    QList<Reason> reasons;
-    const QList<ActFile> files = actFiles(m_files);
-    for (const ActFile &file : files) {
+    const auto notChanged = [](const ActFile &file) {
+        return QCoreApplication::translate("Stereo::FileChoiceMenu",
+            "The size of the views was not changed for %1. It can be chosen only for a picture without a 3D mark that is set to side by side or top and bottom in \"3D Input Format\".")
+            .arg(nameForPerson(file.path));
+    };
+    Act act{actFiles(m_files), {}, {}, {}};
+    for (const ActFile &file : std::as_const(act.files)) {
         const Picture::ViewSize now = isVideo(file.path) ? Picture::ViewSize::Unknown : Picture::fileViewSize(file.path);
         // a file whose views have no size to choose keeps nothing, and says so: its arrangement may have been taken back, or
         // the file itself, since the size was offered; the size it already shows is kept as the person's word
         if (now == Picture::ViewSize::Unknown) {
-            const QString said = !QFileInfo::exists(file.path)
-                ? QCoreApplication::translate("Stereo::FileChoiceMenu", "The size of the views was not changed for %1: the file is not there any more.")
-                : QCoreApplication::translate("Stereo::FileChoiceMenu",
-                      "The size of the views was not changed for %1. It can be chosen only for a picture without a 3D mark that is set to side by side or top and bottom in \"3D Input Format\".");
-            reasons.append({file.path, said.arg(nameForPerson(file.path))});
+            QString problem;
+            if (!QFileInfo::exists(file.path)) {
+                act.reasons.append({file.path, QCoreApplication::translate("Stereo::FileChoiceMenu", "The size of the views was not changed for %1: the file is not there any more.").arg(nameForPerson(file.path))});
+            } else if (Picture::fileChoice(file.path).inputLayout != Layout::None && !isVideo(file.path) && (pairLeavingViewAside(file.path, &problem), !problem.isEmpty())) {
+                // arranged by the person, and a picture that cannot be read: its own reason, not that it is not arranged
+                act.reasons.append({file.path, nameForPerson(file.path) + QLatin1String(": ") + problem});
+            } else {
+                act.reasons.append({file.path, notChanged(file)});
+            }
             continue;
         }
         QString error;
         if (Picture::setFileViewSize(file.path, size, &error)) {
             if (now != size) {
-                done += file.names;
+                act.done += file.names;
+            } else {
+                act.asAsked.insert(file.path);
             }
         } else {
-            reasons.append({file.path, nameForPerson(file.path) + QLatin1String(": ") + error});
+            act.reasons.append({file.path, nameForPerson(file.path) + QLatin1String(": ") + error});
         }
     }
-    refresh();
-    if (!done.isEmpty()) {
-        Q_EMIT changed(done);
-    }
-    tell(reasons);
+    finish(act, notChanged, [](const Picture::Options &) { return false; });
 }
 
 void FileChoiceList::save()
 {
-    QStringList done;
-    QList<Reason> reasons;
     knowSave();
     const QSet<QString> keepers = m_keepers; // as the menu showed them
-    const QList<ActFile> files = actFiles(m_files);
-    for (const ActFile &file : files) {
-        // every file that keeps a choice gets its answer, one file as several: written, or the reason it was not (row 1316)
+    Act act{actFiles(m_files), {}, {}, {}};
+    for (const ActFile &file : std::as_const(act.files)) {
+        // every file that keeps a choice gets its answer, one file as several: written, or the reason it was not (row 1316);
+        // one of several that keeps none gets its reason below
         if (!Picture::hasFileChoice(file.path)) {
             // one that kept a choice when the save was offered is told of too: no click without an answer
             if (std::any_of(file.names.cbegin(), file.names.cend(), [&keepers](const QString &name) { return keepers.contains(name); })) {
-                reasons.append({file.path, QCoreApplication::translate("Stereo::FileChoiceMenu",
+                act.reasons.append({file.path, QCoreApplication::translate("Stereo::FileChoiceMenu",
                     "%1 was not changed: it has no 3D correction to save any more. Another program removed or saved it.").arg(nameForPerson(file.path))});
             }
             continue;
@@ -589,24 +620,38 @@ void FileChoiceList::save()
             result = Picture::saveFileChoice(file.path);
         } else {
             result = {false,
-                !problem.isEmpty() ? problem
-                                   : QCoreApplication::translate("Stereo::FileChoiceMenu",
-                                         "The picture is not shown in 3D, so there is no 3D correction to write into it. If it holds two views, choose in \"3D Input Format\" how they are arranged, then save again.")};
+                !problem.isEmpty() ? problem : notShownIn3D()};
         }
         if (result.success) {
-            done += file.names;
+            act.done += file.names;
             if (!result.error.isEmpty()) {
                 // written, and what was kept for it could not be removed: the picture is not shown as it was saved
-                reasons.append({file.path, nameForPerson(file.path) + QLatin1String(": ") + result.error});
+                act.reasons.append({file.path, nameForPerson(file.path) + QLatin1String(": ") + result.error});
             }
         } else {
-            reasons.append({file.path,
+            act.reasons.append({file.path,
                 QCoreApplication::translate("Stereo::FileChoiceMenu", "%1 was not changed and its correction is kept: %2").arg(nameForPerson(file.path), result.error)});
         }
     }
+    finish(act, [this](const ActFile &file) {
+        // no choice is kept for it. A video cannot be asked, nor a damaged picture: that nothing is kept is true of them too
+        QString problem;
+        const bool flat = !isVideo(file.path) && std::none_of(file.names.cbegin(), file.names.cend(), [&](const QString &name) {
+            return shownAsPairForWriting(name, {}, &problem) || !problem.isEmpty();
+        });
+        return flat ? nameForPerson(file.path) + QLatin1String(": ") + notShownIn3D()
+                    : QCoreApplication::translate("Stereo::FileChoiceMenu", "%1 was not changed: no 3D correction is kept for it, so there is nothing to save.").arg(nameForPerson(file.path));
+    }, [](const Picture::Options &) { return false; });
+}
+
+// What ends every act: the list read again, the files that changed, then the one message
+void FileChoiceList::finish(const Act &act, const std::function<QString(const ActFile &)> &unchanged, const std::function<bool(const Picture::Options &)> &keptAsAsked)
+{
+    // asked before the list is read again and before a program told of a change gives it other files
+    const QList<Reason> reasons = answers(act, unchanged, keptAsAsked);
     refresh();
-    if (!done.isEmpty()) {
-        Q_EMIT changed(done);
+    if (!act.done.isEmpty()) {
+        Q_EMIT changed(act.done);
     }
     tell(reasons);
 }

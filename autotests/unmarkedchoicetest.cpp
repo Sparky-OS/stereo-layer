@@ -477,7 +477,8 @@ private Q_SLOTS:
 
     // A picture that is only too large is told by its size in every format, when it is opened and at the save, and a damaged
     // one as damaged (row 1316, continuation 9). Qt's PNG reader has no size left after its read failed, and a picture of 16
-    // bits a channel takes eight bytes a pixel: with four this one would seem to fit.
+    // bits a channel takes eight bytes a pixel: with four this one would seem to fit. Qt counts at least four bytes a pixel
+    // (QImageReader::setAllocationLimit()): at their own depth the grey, palette and one-bit pictures would all seem to fit.
     void tooLargeOrDamaged_data()
     {
         QTest::addColumn<QByteArray>("format");
@@ -490,6 +491,12 @@ private Q_SLOTS:
         QTest::newRow("WebP") << QByteArray("webp") << QImage::Format_RGB32 << QSize(1200, 400) << 0;
         QTest::newRow("TIFF") << QByteArray("tif") << QImage::Format_RGB32 << QSize(1200, 400) << 0;
         QTest::newRow("BMP") << QByteArray("bmp") << QImage::Format_RGB32 << QSize(1200, 400) << 40;
+        QTest::newRow("PNG, grey, 8 bits") << QByteArray("png") << QImage::Format_Grayscale8 << QSize(1200, 400) << 0;
+        QTest::newRow("PNG, grey, 16 bits") << QByteArray("png") << QImage::Format_Grayscale16 << QSize(1200, 400) << 0;
+        QTest::newRow("PNG, palette") << QByteArray("png") << QImage::Format_Indexed8 << QSize(1200, 400) << 0;
+        QTest::newRow("PNG, one bit") << QByteArray("png") << QImage::Format_Mono << QSize(1200, 400) << 0;
+        QTest::newRow("JPEG, grey") << QByteArray("jpg") << QImage::Format_Grayscale8 << QSize(1200, 400) << 300;
+        QTest::newRow("TIFF, grey") << QByteArray("tif") << QImage::Format_Grayscale8 << QSize(1200, 400) << 0;
     }
     void tooLargeOrDamaged()
     {
@@ -500,6 +507,9 @@ private Q_SLOTS:
         QVERIFY2(QImageWriter::supportedImageFormats().contains(format), "Qt's image format plugins (qt6-image-formats-plugins) are needed");
         const QString path = dir.filePath(QStringLiteral("large-%1.%2").arg(int(pixels)).arg(QString::fromLatin1(format)));
         QVERIFY(realPair().scaled(size, Qt::IgnoreAspectRatio, Qt::SmoothTransformation).convertToFormat(pixels).save(path));
+        if (pixels != QImage::Format_RGB32) { // written at this depth (WebP's reader does not say one)
+            QCOMPARE(QImage(1, 1, QImageReader(path).imageFormat()).depth(), QImage(1, 1, pixels).depth());
+        }
         const int limit = QImageReader::allocationLimit();
         const auto back = qScopeGuard([limit, &path] {
             QImageReader::setAllocationLimit(limit);

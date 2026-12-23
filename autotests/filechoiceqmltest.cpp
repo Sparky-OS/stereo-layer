@@ -825,7 +825,7 @@ private Q_SLOTS:
         }
     }
 
-    // Several files: each that keeps a choice is answered, and one that keeps none is not spoken of
+    // Several files: each is answered, the one that keeps no choice too (row 1316, continuation 10)
     void theSaveAnswersForEachFile()
     {
         const QString good = m_dir.filePath(QStringLiteral("each-good.jpg")), turned = m_dir.filePath(QStringLiteral("each-turned.jpg")),
@@ -853,8 +853,9 @@ private Q_SLOTS:
         // one message for the click, a line for each refused file: a program's message bar shows one message at a time
         QCOMPARE(told.size(), 1);
         const QStringList lines = told.first().split(QLatin1Char('\n'));
-        QVERIFY2(lines.size() == 3 && lines.at(0).startsWith(QStringLiteral("each-drawing.png ")) && lines.at(1).startsWith(QStringLiteral("each-turned.jpg "))
-                && lines.at(2).startsWith(QStringLiteral("each-other.bmp ")), qPrintable(told.first()));
+        QVERIFY2(lines.size() == 4 && lines.at(0) == QStringLiteral("each-none.jpg was not changed: no 3D correction is kept for it, so there is nothing to save.")
+                && lines.at(1).startsWith(QStringLiteral("each-drawing.png ")) && lines.at(2).startsWith(QStringLiteral("each-turned.jpg "))
+                && lines.at(3).startsWith(QStringLiteral("each-other.bmp ")), qPrintable(told.first()));
         for (const QString &path : {turned, drawing, other}) {
             QVERIFY(Picture::setFileChoice(path, {}));
         }
@@ -1219,7 +1220,8 @@ private Q_SLOTS:
 
     // API 1.26.6 begins
     // Pictures and videos selected together (row 1316): the list is the first file's kind, and each file gets the act as what
-    // it is, or is named with the reason; what the program shows flat and has no list for is named when a packing is chosen
+    // it is, or is named with the reason; what the program shows flat and has no list for is named by every act but the one
+    // that asks for what it has already (a swap taken back, "Automatic")
     void picturesAndVideosTogether()
     {
         const QString pair = m_dir.filePath(QStringLiteral("mixed-pair.jpg")), video = m_dir.filePath(QStringLiteral("mixed-film.mkv")),
@@ -1250,8 +1252,11 @@ private Q_SLOTS:
             QVERIFY(!Picture::hasFileChoice(flat));
             open();
             menu.swapEyesAction()->trigger();
-            QVERIFY(told.isEmpty() && Picture::fileChoice(pair).swapEyes && Picture::fileChoice(video).swapEyes);
+            QVERIFY(Picture::fileChoice(pair).swapEyes && Picture::fileChoice(video).swapEyes);
+            QVERIFY2(told.size() == 1 && told.first().startsWith(flatSaid), qPrintable(told.join(QLatin1Char('\n'))));
+            told.clear();
             menu.swapEyesAction()->trigger();
+            QVERIFY2(told.isEmpty() && !Picture::fileChoice(pair).swapEyes, qPrintable(told.join(QLatin1Char('\n'))));
             open();
             entry(menu, QStringLiteral("Automatic"))->trigger();
             QVERIFY2(told.isEmpty() && !Picture::hasFileChoice(pair) && !Picture::hasFileChoice(video), qPrintable(told.join(QLatin1Char('\n'))));
@@ -1280,15 +1285,169 @@ private Q_SLOTS:
                 open();
                 entry(menu, FileChoice().halfViewsText())->trigger();
                 QCOMPARE(Picture::fileViewSize(pair), Picture::ViewSize::Half);
-                QVERIFY2(told.size() == 1 && told.first().startsWith(QStringLiteral("The size of the views was not changed for mixed-film.mkv.")), qPrintable(told.join(QLatin1Char('\n'))));
+                QVERIFY2(told.size() == 2 && told.first().startsWith(QStringLiteral("The size of the views was not changed for mixed-film.mkv.")) && told.last().startsWith(flatSaid),
+                    qPrintable(told.join(QLatin1Char('\n'))));
                 QVERIFY(Picture::setFileViewSize(pair, Picture::ViewSize::Full));
             }
             open();
             entry(menu, FileChoice().saveText())->trigger();
-            QVERIFY2(told.size() == 1 && told.first().startsWith(QStringLiteral("mixed-film.mkv was not changed and its correction is kept: A correction can be saved into pictures only")),
+            QVERIFY2(told.size() == 2 && told.first().startsWith(QStringLiteral("mixed-film.mkv was not changed and its correction is kept: A correction can be saved into pictures only"))
+                    && told.last().startsWith(flatSaid),
                 qPrintable(told.join(QLatin1Char('\n'))));
             QVERIFY(!Picture::hasFileChoice(pair) && Picture::hasFileChoice(video));
             QVERIFY(Picture::setFileChoice(video, {}) && writePicture(pair, barkPair(), 1));
+        }
+    }
+
+    // One rule for every act (row 1316, continuation 10): of a selection of a pair, a flat picture, a file that cannot be judged
+    // and a video the program left out of the list, each gets the act or is told of in the one message, by the program's word
+    // for the files (Dolphin's) and by one word for the list. The row of an act alone fails when that act leaves one out.
+    void everyActAnswersForEveryFile_data()
+    {
+        QTest::addColumn<QString>("act");
+        QTest::addColumn<bool>("word"); // the program's word per file
+        for (const char *act : {"packing", "not 3D", "swap", "size", "save"}) {
+            QTest::addRow("%s, the program's word", act) << act << true;
+            QTest::addRow("%s, the layer's verdict", act) << act << false;
+        }
+    }
+
+    void everyActAnswersForEveryFile()
+    {
+        QFETCH(QString, act);
+        QFETCH(bool, word);
+        const auto at = [this](const char *name) { return m_dir.filePath(QString::fromLatin1(name)); };
+        const QString pair = at("every-pair.jpg"), flat = at("every-flat.jpg"), damaged = at("every-damaged.jpg"), film = at("every-film.mkv"), plain = at("every-plain.jpg");
+        QVERIFY(writePicture(pair, barkPair(), 1) && writePicture(plain, barkPair(), 1) && writePicture(damaged, barkPair(), 1) && QFile::resize(damaged, 300));
+        QVERIFY(writePicture(flat, QImage(QStringLiteral(TWOPICTURES_DIR "/samples/guide-drawing-01-workflow-six-steps-white.png")), 1));
+        {
+            QFile file(film);
+            QVERIFY(file.open(QIODevice::WriteOnly) && file.write(QByteArray::fromHex("1a45dfa3") + QByteArray(200, 'v')) > 0);
+        }
+        const QStringList all{pair, flat, damaged, plain, film};
+        const auto forget = [&all] {
+            for (const QString &path : all) {
+                Picture::setFileChoice(path, {});
+            }
+        };
+        const auto forgotten = qScopeGuard(forget);
+        forget();
+        Picture::Options packing, swapped;
+        packing.inputLayout = Picture::Layout::SideBySide;
+        swapped.swapEyes = true;
+        if (act == QLatin1String("size") || act == QLatin1String("save")) {
+            QVERIFY(Picture::setFileChoice(pair, packing) && Picture::setFileChoice(damaged, act == QLatin1String("size") ? packing : swapped));
+        }
+        FileChoiceMenu menu;
+        QStringList told, changed;
+        connect(&menu, &FileChoiceMenu::failed, this, [&told](const QString &message) {
+            told << message;
+        });
+        connect(&menu, &FileChoiceMenu::changed, this, [&changed](const QStringList &paths) {
+            changed << paths;
+        });
+        menu.setFiles({pair, flat, damaged, plain}, FileChoiceMenu::Content::Picture, {pair, plain}, {}, {film});
+        if (!word) {
+            menu.setShownAsPair(true);
+        }
+        Q_EMIT menu.aboutToShow();
+        const QString leftOut = QStringLiteral("every-film.mkv was not changed: it is shown flat here. If it holds two views, open it in a picture viewer or video player and choose there how they are arranged."),
+                      eyes = QStringLiteral("The eyes of %1 were not swapped: it is shown flat here. If it holds two views, choose in \"3D Input Format\" how they are arranged, then swap them."),
+                      size = QStringLiteral("The size of the views was not changed for %1. It can be chosen only for a picture without a 3D mark that is set to side by side or top and bottom in \"3D Input Format\"."),
+                      unread = QStringLiteral("The picture could not be read: Unable to read image data. The file may be damaged.");
+        QStringList expected;
+        if (act == QLatin1String("packing") || act == QLatin1String("not 3D")) {
+            entry(menu, act == QLatin1String("packing") ? QStringLiteral("Side by side, left eye first") : QStringLiteral("Not 3D"))->trigger();
+            QCOMPARE(changed, QStringList({pair, flat, damaged, plain}));
+            expected << leftOut;
+        } else if (act == QLatin1String("swap")) {
+            menu.swapEyesAction()->trigger();
+            QCOMPARE(changed, QStringList({pair, plain}));
+            expected << eyes.arg(QStringLiteral("every-flat.jpg"))
+                     << (word ? eyes.arg(QStringLiteral("every-damaged.jpg"))
+                              : QStringLiteral("The eyes of every-damaged.jpg were not swapped: among several files, this program cannot tell whether it is shown in 3D. Swap them with only this file selected. (%1)").arg(unread))
+                     << leftOut;
+        } else if (act == QLatin1String("size")) {
+            entry(menu, FileChoice().halfViewsText())->trigger();
+            QCOMPARE(changed, QStringList{Picture::fileViewSize(pair) == Picture::ViewSize::Half ? pair : QString()});
+            expected << size.arg(QStringLiteral("every-flat.jpg")) << QStringLiteral("every-damaged.jpg: ") + unread << size.arg(QStringLiteral("every-plain.jpg")) << leftOut;
+        } else {
+            entry(menu, FileChoice().saveText())->trigger();
+            QCOMPARE(changed, QStringList{pair});
+            expected << QStringLiteral("every-flat.jpg: The picture is not shown in 3D, so there is no 3D correction to write into it. If it holds two views, choose in \"3D Input Format\" how they are arranged, then save again.")
+                     << QStringLiteral("every-damaged.jpg was not changed and its correction is kept: ") + unread
+                     << QStringLiteral("every-plain.jpg was not changed: no 3D correction is kept for it, so there is nothing to save.") << leftOut;
+        }
+        QCOMPARE(told.size(), 1);
+        QCOMPARE(told.first().split(QLatin1Char('\n')), expected);
+        QVERIFY(!Picture::hasFileChoice(film));
+        // what is as the person asked for it already needs no word: the swap again on the list as another program left it
+        if (act == QLatin1String("swap")) {
+            for (const QString &path : {flat, damaged, film}) {
+                QVERIFY(Picture::setFileChoice(path, swapped));
+            }
+            QVERIFY(Picture::setFileChoice(pair, {}));
+            menu.setFiles({pair, flat, damaged, plain}, FileChoiceMenu::Content::Picture, {pair, plain}, {}, {film});
+            told.clear();
+            menu.swapEyesAction()->trigger();
+            QVERIFY2(told.isEmpty() && Picture::fileChoice(pair).swapEyes, qPrintable(told.join(QLatin1Char('\n'))));
+        }
+    }
+
+    // What is as the person asked for it already, and one file selected alone, keep the silence they have (row 1316)
+    void noWordWhereNothingIsOwed()
+    {
+        const QString one = m_dir.filePath(QStringLiteral("owed-1.jpg")), two = m_dir.filePath(QStringLiteral("owed-2.jpg")), flat = m_dir.filePath(QStringLiteral("owed-flat.jpg"));
+        QVERIFY(writePicture(one, barkPair(), 1) && writePicture(two, barkPair(), 1));
+        QVERIFY(writePicture(flat, QImage(QStringLiteral(TWOPICTURES_DIR "/samples/guide-drawing-01-workflow-six-steps-white.png")), 1));
+        Picture::Options packing;
+        packing.inputLayout = Picture::Layout::SideBySide;
+        for (const QString &path : {one, two}) {
+            QVERIFY(Picture::setFileChoice(path, packing) && Picture::setFileViewSize(path, path == one ? Picture::ViewSize::Full : Picture::ViewSize::Half));
+        }
+        Face face(false, {one, two});
+        face.half();
+        QVERIFY2(face.told.isEmpty() && face.changed == QStringList{one}, qPrintable(face.toldAll()));
+        FileChoice alone;
+        QStringList told;
+        connect(&alone, &FileChoice::failed, this, [&told](const QString &message) {
+            told << message;
+        });
+        alone.setSources({QUrl::fromLocalFile(flat)});
+        alone.setShownAsPair(false);
+        alone.setSwapEyes(true);
+        alone.save();
+        QVERIFY2(told.isEmpty() && !Picture::hasFileChoice(flat), qPrintable(told.join(QLatin1Char('\n'))));
+        QVERIFY(Picture::setFileChoice(one, {}) && Picture::setFileChoice(two, {}));
+    }
+
+    // The files left out are counted with the others: six are all named, of seven the first five and the number of the rest
+    void theFilesLeftOutAreCounted()
+    {
+        const QString pair = m_dir.filePath(QStringLiteral("count-pair.jpg"));
+        QVERIFY(writePicture(pair, barkPair(), 1));
+        for (const int out : {6, 7}) {
+            QStringList left;
+            for (int n = 0; n < out; ++n) {
+                left << m_dir.filePath(QStringLiteral("count-%1.mkv").arg(n));
+                QFile file(left.last());
+                QVERIFY(file.open(QIODevice::WriteOnly) && file.write("film") > 0);
+            }
+            FileChoiceMenu menu;
+            QStringList told;
+            connect(&menu, &FileChoiceMenu::failed, this, [&told](const QString &message) {
+                told << message;
+            });
+            menu.setFiles({pair}, FileChoiceMenu::Content::Picture, {pair}, {}, left);
+            menu.swapEyesAction()->trigger();
+            QVERIFY(Picture::fileChoice(pair).swapEyes);
+            QCOMPARE(told.size(), 1);
+            const QStringList lines = told.first().split(QLatin1Char('\n'));
+            QCOMPARE(lines.size(), 6);
+            QVERIFY2(lines.first().startsWith(QStringLiteral("count-0.mkv was not changed: it is shown flat here.")), qPrintable(told.first()));
+            QCOMPARE(lines.last().startsWith(QStringLiteral("2 more files were not changed either.")), out == 7);
+            QCOMPARE(lines.last().startsWith(QStringLiteral("count-5.mkv was not changed")), out == 6);
+            QVERIFY(Picture::setFileChoice(pair, {}));
         }
     }
     // API 1.26.6 ends
