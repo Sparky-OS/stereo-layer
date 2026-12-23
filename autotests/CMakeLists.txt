@@ -109,6 +109,8 @@ target_link_libraries(animatedpicturetranslationtest PRIVATE StereoLayer Qt6::Te
 target_compile_definitions(animatedpicturetranslationtest PRIVATE REASON_TRANSLATIONS_DIR="${CMAKE_BINARY_DIR}/ECMPoQm")
 add_test(NAME animatedpicturetranslationtest COMMAND animatedpicturetranslationtest)
 set_tests_properties(animatedpicturetranslationtest PROPERTIES ENVIRONMENT "LC_ALL=C")
+# the script that enters a batch of reviewed translations, on a batch of its own
+add_test(NAME entertranslations COMMAND Python3::Interpreter -I ${CMAKE_CURRENT_SOURCE_DIR}/entertranslations.py)
 
 add_executable(videotest videotest.cpp)
 target_link_libraries(videotest PRIVATE StereoLayer Qt6::Test)
