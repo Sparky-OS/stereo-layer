@@ -62,7 +62,7 @@ list(PREPEND _picture_plugins "${CMAKE_CURRENT_BINARY_DIR}/plugins")
 cmake_path(CONVERT "${_picture_plugins}" TO_NATIVE_PATH_LIST _picture_plugin_path)
 string(REPLACE ";" "\\;" _picture_plugin_path "${_picture_plugin_path}")
 set_tests_properties(picturetest PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_PLUGIN_PATH=${_picture_plugin_path}")
-# the halves' question of an unmarked wide picture (row 1311): the samples of row 1311's sets with their verdicts and
+# the halves' question of an unmarked wide picture: the samples of the sets with their verdicts and
 # figures (twopictures/README.md); the sample's own code is compiled in, as the layer keeps it hidden
 add_executable(twopicturestest twopicturestest.cpp ${CMAKE_SOURCE_DIR}/src/picture/twopictures.cpp)
 target_link_libraries(twopicturestest PRIVATE StereoPolicy Qt6::Test Qt6::Gui)
@@ -83,7 +83,7 @@ target_link_libraries(unmarkedchoicetest PRIVATE StereoLayer Qt6::Test Qt6::Gui 
 target_compile_definitions(unmarkedchoicetest PRIVATE TWOPICTURES_DIR="${CMAKE_CURRENT_SOURCE_DIR}/twopictures" UNSETTLED_DIR="${CMAKE_CURRENT_SOURCE_DIR}/unsettled")
 add_test(NAME unmarkedchoicetest COMMAND unmarkedchoicetest)
 set_tests_properties(unmarkedchoicetest PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_PLUGIN_PATH=${_picture_plugin_path}")
-# a HEIF file's shown size from its boxes, without a decode (row 1316); compiled in, as the layer keeps it hidden
+# a HEIF file's shown size from its boxes, without a decode; compiled in, as the layer keeps it hidden
 add_executable(heifsizetest heifsizetest.cpp ${CMAKE_SOURCE_DIR}/src/picture/heifsize.cpp)
 target_link_libraries(heifsizetest PRIVATE Qt6::Test Qt6::Gui)
 target_include_directories(heifsizetest PRIVATE ${CMAKE_SOURCE_DIR}/src/picture)
@@ -200,7 +200,7 @@ add_test(NAME translationtest-c
     COMMAND translationtest "Colour is reconstructed and approximate: an anaglyph keeps only some of each eye's colour. The original file is never changed." "Depth strength" "Enable 3D")
 set_tests_properties(translationtest-c PROPERTIES ENVIRONMENT "LC_ALL=C")
 
-# A film with a picture and no audio track says so, in one sentence of the layer's catalogue (ORDER 579): the rule and the ten languages
+# A film with a picture and no audio track says so, in one sentence of the layer's catalogue: the rule and the ten languages
 add_executable(nosoundtest nosoundtest.cpp)
 target_link_libraries(nosoundtest PRIVATE StereoLayer Qt6::Core)
 target_include_directories(nosoundtest PRIVATE ${CMAKE_SOURCE_DIR}/src/quick)
