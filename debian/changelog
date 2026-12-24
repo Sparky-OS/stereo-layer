@@ -262,12 +262,11 @@ stereo-layer (1.24.1-1) unstable; urgency=medium
 
   * Picture::saveCorrection() and saveFileChoice() save a correction into a
     PNG as its sTER chunk (Extensions to the PNG 1.2 Specification, version 1.4.0,
-    section
-    3.6): mode 1 for the left eye's picture on the
-    left, mode 0 for the right eye's, one chunk right after IHDR, every other
-    chunk and byte kept, read back and shown through the picture loader
-    before the file is replaced, the stored choice cleared, as for JPEG. The
-    rule is sView's (StPngStereo::setupSter). Before, every PNG was refused:
+    section 3.6): mode 1 for the left eye's picture on the left, mode 0 for the
+    right eye's, one chunk right after IHDR, every other chunk and byte kept,
+    read back and shown through the picture loader before the file is replaced,
+    the stored choice cleared, as for JPEG. The rule is sView's
+    (StPngStereo::setupSter). Before, every PNG was refused:
     "A correction can be saved into JPEG, JPS and MPO pictures only".
   * What sTER cannot describe is refused with its reason, the file and the
     stored choice untouched, nothing padded or converted: a width the
@@ -283,14 +282,13 @@ stereo-layer (1.24.1-1) unstable; urgency=medium
 
 stereo-layer (1.24.0-1) unstable; urgency=medium
 
-  * libstereo-policy: depth
-    layers, the model GIMP and Krita share, in stereo-depth.h: a depth
-    value as text with three decimals in the C locale whatever the program's
-    locale (stereo_depth_parse, stereo_depth_format, stereo_depth_round),
-    each eye's move by half the value, positive behind the screen
-    (stereo_depth_eye_shift), and the move of an RGBA picture of 8, 16 or
-    32-bit float samples, a copy for a whole move and a Lanczos window of
-    three lobes on premultiplied samples for a fractional one
+  * libstereo-policy: depth layers, the model GIMP and Krita share, in
+    stereo-depth.h: a depth value as text with three decimals in the C locale
+    whatever the program's locale (stereo_depth_parse, stereo_depth_format,
+    stereo_depth_round), each eye's move by half the value, positive behind the
+    screen (stereo_depth_eye_shift), and the move of an RGBA picture of 8, 16 or
+    32-bit float samples, a copy for a whole move and a Lanczos window of three
+    lobes on premultiplied samples for a fractional one
     (stereo_depth_shift_rgba). The value is never clamped. autotests:
     depthlayertest.
 
@@ -471,15 +469,13 @@ stereo-layer (1.19.1-1) unstable; urgency=medium
 
 stereo-layer (1.19.0-1) unstable; urgency=medium
 
-  * The per-file choice for QML programs (the shared photo layer of
-    2026-10-07):
-    the QML types FileChoice and
-    FileChoiceMenu in org.sparky.stereo are the QML face of
-    Stereo::FileChoiceMenu. A program names the files it shows (sources),
-    says whether it shows them as a pair (shownAsPair) and shows
-    FileChoiceMenu { choice: ... } as a popup or a sub-menu; the choice is
-    kept in the shared store and never in the file, and save() writes the
-    file only because the person chose it.
+  * The per-file choice for QML programs (the shared photo layer of 2026-10-07):
+    the QML types FileChoice and FileChoiceMenu in org.sparky.stereo are the QML
+    face of Stereo::FileChoiceMenu. A program names the files it shows
+    (sources), says whether it shows them as a pair (shownAsPair) and shows
+    FileChoiceMenu { choice: ... } as a popup or a sub-menu; the choice is kept
+    in the shared store and never in the file, and save() writes the file only
+    because the person chose it.
   * One list behind both faces: the entries, their words, which entry is
     the file's and the writes to the store moved into one private list that
     the widgets' menu and the QML type show, so a QML program offers every
@@ -503,10 +499,9 @@ stereo-layer (1.19.0-1) unstable; urgency=medium
 stereo-layer (1.18.0-1) unstable; urgency=medium
 
   * The person's per-file viewing choice has one store for every program on
-    the layer, in the programs' state and never in the
-    file: libstereo-policy keeps
-    the input packing chosen by hand, Not 3D and the eye swap of a file under
-    $XDG_STATE_HOME/stereo-policy/files, one entry per file named from its
+    the layer, in the programs' state and never in the file: libstereo-policy
+    keeps the input packing chosen by hand, Not 3D and the eye swap of a file
+    under $XDG_STATE_HOME/stereo-policy/files, one entry per file named from its
     real path (stereo_policy_file_choice(), stereo_policy_set_file_choice()).
   * Stereo::Picture::load() and loadPair() apply it for every caller, so a
     file manager, its thumbnailer and a viewer show a file alike: a wide
@@ -620,12 +615,12 @@ stereo-layer (1.17.3-1) unstable; urgency=medium
 stereo-layer (1.17.2-1) unstable; urgency=medium
 
   * A compositor that announces the stereo global and does not take the declaration of a picture's surface is said, never a silent flat
-    picture. The surface keeps the failure (the declaration
-    refused, the library not started although the global is announced, the window without a wl_surface), logs it once (category
-    org.sparky.stereo.layer), shows nothing and does not try again until the surface is let go (it asked again at every update before). WidgetLayer
-    gains failure() and failureChanged() (and sets the area's stereoLayerFailure property), and the QML StereoPicture the stereoFailure property:
-    empty, or the one message every player shows, "the compositor's stereo content declaration failed (why): the picture is shown flat, one eye,
-    not in 3D". A compositor with no stereo global is a 2D desktop, not a failure.
+    picture. The surface keeps the failure (the declaration refused, the library not started although the global is
+    announced, the window without a wl_surface), logs it once (category org.sparky.stereo.layer), shows nothing and does not
+    try again until the surface is let go (it asked again at every update before). WidgetLayer gains failure() and
+    failureChanged() (and sets the area's stereoLayerFailure property), and the QML StereoPicture the stereoFailure property:
+    empty, or the one message every player shows, "the compositor's stereo content declaration failed (why): the picture is
+    shown flat, one eye, not in 3D". A compositor with no stereo global is a 2D desktop, not a failure.
   * WidgetLayer drew a stereo pair that is not shown in its surface (the declaration refused, say) as the whole file, both views side by side in the
     area, the picture flat and packed; it now draws the left view, as PictureItem does.
 
@@ -643,14 +638,13 @@ stereo-layer (1.17.1-1) unstable; urgency=medium
 stereo-layer (1.17.0-1) unstable; urgency=medium
 
   * The passes hold the source's depth, and a way needs less of the GPU's memory (video "at the source's depth (10/12/16 bits ...)", surfaces "at
-    10 bits or half float"; 2026-10-23: the efficient path to the screen by
-    default).
-    stereo_dibr_gl_set_precision(): the colour textures are half float for content of up to 10 bits and float above, never below the source;
-    the cache of timings keeps 10 and 16 bit content apart. The colour textures of an 8 or 10 bit content are half float, the depth-sized
-    textures of the parallax step, the splat and the band are handed back as soon as they are used, and the colour and state textures
-    are made after that: the layered depth-aided way at 1080p per eye peaks at 193 MB counted from the passes (309 MB in 1.16.0), and the
-    driver's free memory falls by 252 MB at its first drawing instead of 359 MB on a GeForce RTX 3060, by 234 MB instead of 332 MB on a
-    Radeon R5 M330 (measured in a process of its own for each way).
+    10 bits or half float"; 2026-10-23: the efficient path to the screen by default). stereo_dibr_gl_set_precision(): the
+    colour textures are half float for content of up to 10 bits and float above, never below the source; the cache of timings
+    keeps 10 and 16 bit content apart. The colour textures of an 8 or 10 bit content are half float, the depth-sized textures
+    of the parallax step, the splat and the band are handed back as soon as they are used, and the colour and state textures
+    are made after that: the layered depth-aided way at 1080p per eye peaks at 193 MB counted from the passes (309 MB in
+    1.16.0), and the driver's free memory falls by 252 MB at its first drawing instead of 359 MB on a GeForce RTX 3060, by
+    234 MB instead of 332 MB on a Radeon R5 M330 (measured in a process of its own for each way).
   * stereo_dibr_way_memory(warp, fill, w, h, bits) counts the two-phase peak times what the driver adds (1.13 to 1.39 measured), and
     stereo_dibr_way_fits() is the one rule of the guard of the automatic choice and of the sentence beside a way in the controls: the
     layered depth-aided way at 1080p per eye fits beside a two-screen desktop on a 512 MB carve-out (289 MB free), the layered pyramid does

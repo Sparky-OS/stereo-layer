@@ -1192,8 +1192,7 @@ Picture loadPairWith(const QString &path, const QSize &bound, const Picture::Opt
         return {};
     }
     // A thumbnail is a picture made smaller: each view is scaled once to the shape it is shown at (a half size view wider
-    // or taller than its
-    // samples), and is then shown as it is.
+    // or taller than its samples), and is then shown as it is.
     const QSize view = result.oneViewSize();
     const QSize eye = view.scaled(QSize(bound.width() / 2, bound.height()), Qt::KeepAspectRatio);
     if (view != result.left.size() || result.left.width() > eye.width() || result.left.height() > eye.height()

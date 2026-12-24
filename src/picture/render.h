@@ -14,10 +14,9 @@ STEREO_LAYER_EXPORT QImage renderEyes(const Picture &picture, const QSize &eyePi
 // rectangle of the area (in its pixels) the compositor resizes it to, once. A half packing stays half: the rows of a
 // row-interleaved picture are its eyes' rows, its columns their columns (Picture::original's samples); the rectangle
 // gives them the shape of a view (Picture::oneViewSize(): Picture::left's size, or twice its width or height for the half size views of a
-// packing chosen for a picture without a
-// mark). Wider than 16384 samples (a compositor's largest texture),
-// the eyes are drawn at the area's size instead (renderEyes()). Null when the picture is not a pair, its views differ
-// in size, or nothing of it shows.
+// packing chosen for a picture without a mark). Wider than 16384 samples (a compositor's largest texture), the eyes are
+// drawn at the area's size instead (renderEyes()). Null when the picture is not a pair, its views differ in size, or nothing
+// of it shows.
 struct STEREO_LAYER_EXPORT EyeCrop {
     QImage packed;
     QRectF shown;

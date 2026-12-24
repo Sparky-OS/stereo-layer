@@ -342,8 +342,7 @@ bool FileChoiceList::corrects(const QString &file, QString *problem) const
         return choice.swapEyes;
     }
     // Not 3D, one eye or a swap alone: a correction of 3D content only where the file is a pair leaving the view aside (a swap
-    // kept for a picture says nothing of what it
-    // is)
+    // kept for a picture says nothing of what it is)
     return (choice.view != View::Stereo || choice.swapEyes) && pairLeavingViewAside(file, problem);
 }
 

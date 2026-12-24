@@ -270,11 +270,9 @@ STEREO_DIBR_EXPORT int stereo_dibr_unpack(
 /*
  * The options of drawing the views from a picture and its depth map, as one set for every program (picture plus depth is assembled
  * into full side by side by one common library; where it has options the library carries the best default and the person's choice,
- * and every player shows the same
- * controls). stereo_dibr_options_default() is the best
- * way measured on scenes whose true views are known (autotests/dibrbench.c prints the table and fails when it is not the
- * best); a program keeps the person's choice in its own store as the text of stereo_dibr_options_write() and gives it back
- * with stereo_dibr_options_read().
+ * and every player shows the same controls). stereo_dibr_options_default() is the best way measured on scenes whose true
+ * views are known (autotests/dibrbench.c prints the table and fails when it is not the best); a program keeps the person's
+ * choice in its own store as the text of stereo_dibr_options_write() and gives it back with stereo_dibr_options_read().
  *
  *   view, warp, fill, smooth, sigma_h, sigma_v, radius   as stereo_dibr_params;
  *   strength  the largest parallax either side of the screen, in pixels of a view 1920 wide, for the depth that carries no

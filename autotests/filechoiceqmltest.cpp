@@ -357,8 +357,7 @@ private Q_SLOTS:
         QVERIFY(choice.saveEnabled());
         QVERIFY(!choice.choose(QStringLiteral("no-such-entry")));
         // the widgets' menu shows the same mark at once: one store (the size of the views is found when the menu is about
-        // to be
-        // shown)
+        // to be shown)
         FileChoiceMenu menu;
         menu.setFiles({m_picture});
         Q_EMIT menu.aboutToShow();

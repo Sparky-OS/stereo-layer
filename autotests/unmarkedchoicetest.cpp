@@ -657,10 +657,10 @@ private Q_SLOTS:
     }
 
     // Where nobody states what a reader counts, or its most is more than the limit, one sentence is true either
-    // way: a good picture this program cannot take is never told as
-    // damaged alone, and a damaged one that fits is never told as too large alone. The same files cut short at the same limit
-    // get the same sentence, and a damaged picture whose depth is known and that fits is told as damaged, also where it is
-    // more than half the limit (at 32 bits a pixel; a minimum of 64 would call it too large).
+    // way: a good picture this program cannot take is never told as damaged alone, and a damaged one that fits is never told
+    // as too large alone. The same files cut short at the same limit get the same sentence, and a damaged picture whose
+    // depth is known and that fits is told as damaged, also where it is more than half the limit (at 32 bits a pixel; a
+    // minimum of 64 would call it too large).
     void largerOrDamaged_data()
     {
         QTest::addColumn<QByteArray>("format");
@@ -1175,10 +1175,9 @@ private Q_SLOTS:
     }
 
     // A mark past the file's first MiB (PNG third edition 14.3.2 and ITU-T T.81 B.1.1.4: a chunk or a marker segment is found
-    // by the lengths before it, wherever the writer put
-    // it): a PNG with 1.1 MiB of text before its sTER,
-    // and a JPS whose descriptor follows 1.1 MiB of other segments, are marked on every route; the drawing they declare a
-    // pair is a pair by its mark, never flat by its halves, and no file manager offers it a packing by its shape.
+    // by the lengths before it, wherever the writer put it): a PNG with 1.1 MiB of text before its sTER, and a JPS whose
+    // descriptor follows 1.1 MiB of other segments, are marked on every route; the drawing they declare a pair is a pair by
+    // its mark, never flat by its halves, and no file manager offers it a packing by its shape.
     void markPastOneMiB_data()
     {
         QTest::addColumn<QString>("name");
