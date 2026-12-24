@@ -155,7 +155,7 @@ void PictureTest::marksAndChoices()
         QCOMPARE(picture.isStereo(), layout != QLatin1String("mono"));
     }
     options = {};
-    // Shape alone is a pair (ORDER 504): flat red and blue halves in the shape range, with no mark, are the last safety net's pair
+    // Shape alone is a pair: flat red and blue halves in the shape range, with no mark, are the last safety net's pair
     QCOMPARE(Picture::fromImages(image, {}, {}, "png", {}, options, OutputMode::Stereo).source, Picture::Source::Shape);
     const auto ratio = Picture::fromImages(picture(QSize(300, 100), Content::Pair), {}, {}, "png", {}, options, OutputMode::Stereo);
     QCOMPARE(ratio.source, Picture::Source::Shape);
@@ -585,8 +585,8 @@ void PictureTest::shape()
     }
 }
 // An unmarked picture within the shape of a pair (2:1 to 3.6:1) is a pair, whatever its pixels say: the last safety net for files
-// that say nothing (Daniel, 2026-10-13). Two views with little or no depth are not told from two unrelated pictures by a comparison, and
-// a comparison that said "not a pair" left a real pair flat (ORDER 504). A mark or the user's choice still comes first, and outside the
+// that say nothing. Two views with little or no depth are not told from two unrelated pictures by a comparison, and
+// a comparison that said "not a pair" left a real pair flat. A mark or the user's choice still comes first, and outside the
 // shape nothing makes a pair.
 void PictureTest::shapeIsEnough()
 {
@@ -1064,7 +1064,7 @@ static QImage twoViews(const QSize &frame, bool topBottom)
 
 void PictureTest::halfViews()
 {
-    // Row 747: a packing the person gives a picture without a mark is a packing without a size. Its views are half when
+    // A packing the person gives a picture without a mark is a packing without a size. Its views are half when
     // the frame has a single picture's shape (stereo_policy_video_views_by_shape(), 5:4 to 12:5), and the person's word
     // for the file decides over the guess. A half size view keeps its samples; only the size it is shown at changes.
     QTemporaryDir dir(QDir::currentPath() + QStringLiteral("/halfviews-XXXXXX"));
@@ -1721,7 +1721,7 @@ static QByteArray fileState(const QString &path)
 
 void PictureTest::fileChoiceFollowsMoves()
 {
-    // A choice follows its file when a program renames or moves it (ORDER 551): by the call, and by the follower that
+    // A choice follows its file when a program renames or moves it: by the call, and by the follower that
     // hears the desktop's file jobs on the session bus.
     QTemporaryDir dir(QDir::currentPath() + QStringLiteral("/moves-XXXXXX"));
     QVERIFY(dir.isValid());
@@ -1819,7 +1819,7 @@ void PictureTest::fileChoiceFollowsMoves()
 
 void PictureTest::fileChoiceMenuLists()
 {
-    // One menu, two lists (ORDER 551): a picture's packings, and for a video every packing the video reader knows,
+    // One menu, two lists: a picture's packings, and for a video every packing the video reader knows,
     // frames in turn and views in one block included. A packing the program cannot show in 3D here stays, and says so.
     QTemporaryDir dir(QDir::currentPath() + QStringLiteral("/menu-XXXXXX"));
     QVERIFY(dir.isValid());
@@ -1980,7 +1980,7 @@ void PictureTest::fileChoice()
     QCOMPARE(pair.source, Picture::Source::User);
     QCOMPARE(pair.layout, Picture::Layout::TopAndBottom);
     QCOMPARE(pair.eyeOrder, Picture::EyeOrder::RightFirst);
-    // a frame of a single picture's shape (3.56:1) given top and bottom holds half size views by the guess (row 747):
+    // a frame of a single picture's shape (3.56:1) given top and bottom holds half size views by the guess:
     // each 384x54 view is shown 384x108, and the thumbnail's views have that shape
     QCOMPARE(pair.left.size(), QSize(256, 72));
     const QImage leftBefore = pair.left;
@@ -2059,7 +2059,7 @@ void PictureTest::fileChoice()
     }
 
     // a correction the shared save cannot write says why, and the choice stays: PNG has no mark for "not 3D" (PNG
-    // Extensions 1.4.0, 3.6, marks only stereo pairs), and this picture is a pair by its shape without one (ORDER 746)
+    // Extensions 1.4.0, 3.6, marks only stereo pairs), and this picture is a pair by its shape without one
     QVERIFY(Picture::setFileChoice(wide, flat));
     const Picture::SaveResult saved = Picture::saveFileChoice(wide);
     QVERIFY(!saved.success);

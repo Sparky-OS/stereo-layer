@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // SPDX-FileCopyrightText: 2026 Daniel Campos Ramos <Capitain_Jack@yahoo.com>
 
-// twopicturessample OUT KIND:FILE... (row 1311): the fixtures of the halves' question. For each file, its sample as the
+// twopicturessample OUT KIND:FILE...: the fixtures of the halves' question. For each file, its sample as the
 // layer makes it (twoPicturesSample() of the whole decode) is written to OUT/samples/NAME.png, and its row to standard
 // output: name, kind, verdict, the four counts, the figure, the picture's size. KIND says what the file is: pair (a real
 // pair), flat (two pictures side by side), known-pair (a flat picture the rule keeps a pair, named with its figure), middle

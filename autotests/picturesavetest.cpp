@@ -163,7 +163,7 @@ private Q_SLOTS:
     }
     void pngCorrect()
     {
-        // ORDER 746: a correction saved into a PNG is its sTER chunk, written right after IHDR, every other chunk and
+        // A correction saved into a PNG is its sTER chunk, written right after IHDR, every other chunk and
         // byte kept, read back through the picture loader; the stored choice is cleared.
         QFETCH(int, width);
         QFETCH(int, padding);
@@ -583,7 +583,7 @@ private Q_SLOTS:
         QTest::addColumn<bool>("storedSwap");
         QTest::addColumn<bool>("callerSwap");
         QTest::addColumn<bool>("fileSwapped");
-        // the file is saved as the caller shows it, which is its own option with the stored choice (ORDER 551)
+        // the file is saved as the caller shows it, which is its own option with the stored choice
         QTest::newRow("another program saves with no option of its own") << true << false << true;
         QTest::newRow("another program swaps back what the store swaps") << true << true << false;
         QTest::newRow("no stored choice, the caller's own swap") << false << true << true;
@@ -851,7 +851,7 @@ private Q_SLOTS:
     }
     void viewSizeWords()
     {
-        // The words row 747 adds are in every language's catalogue: the two sizes and their tip in the menu's context, the
+        // The words of the view sizes are in every language's catalogue: the two sizes and their tip in the menu's context, the
         // refusal in the save's. The menu's two are the players' (Dragon's "Side by Side, Half Size Views").
         QFETCH(QString, language);
         QTranslator translator;

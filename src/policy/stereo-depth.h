@@ -2,7 +2,7 @@
 /* SPDX-FileCopyrightText: 2026 Daniel Campos Ramos <Capitain_Jack@yahoo.com> */
 
 /*
- * Depth layers, the model every editor shares (GIMP in C, Krita through the Qt layer; Daniel's design of 2026-10-15): a
+ * Depth layers, the model every editor shares (GIMP in C, Krita through the Qt layer): a
  * depth layer holds other layers at one depth the artist sets, in pixels of separation with three decimals. Positive is
  * behind the screen, negative in front of it, zero at the screen; the value is the artist's, never clamped. Each eye
  * sees the layer moved by half the value, the left eye to the left and the right eye to the right for a positive value

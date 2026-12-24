@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // SPDX-FileCopyrightText: 2026 Daniel Campos Ramos <Capitain_Jack@yahoo.com>
 
-// The halves' question of an unmarked picture in the shape of a pair (row 1311), on the samples of row 1311's sets
+// The halves' question of an unmarked picture in the shape of a pair, on the samples of the sets
 // (twopictures/README.md): each sample's verdict and counts as the manifest keeps them, a change that moves a verdict
 // failing by the file's name, and the rules no manifest can change: a real pair is never two pictures, and a flat picture
 // of the set always is; a flat picture the rule keeps a pair (a file manager's icon grid) is a doubt, kept a pair, and
@@ -226,7 +226,7 @@ private Q_SLOTS:
         const Stereo::TwoPictures apart = Stereo::twoPictures(two);
         QVERIFY2(apart.verdict == STEREO_POLICY_TWO_PICTURES_TWO, qPrintable(apart.counts()));
     }
-    // A transparent pixel is taken as it shows over the ground asked, black and white (row 1316), in the scaled branch and in the unscaled one: what a
+    // A transparent pixel is taken as it shows over the ground asked, black and white, in the scaled branch and in the unscaled one: what a
     // writer left under its transparent pixels never counts. Two halves whose transparent parts hold leftover colours (the
     // drawing's white made transparent, red under the left half's, green under the right's) give exactly the sample of the
     // same picture with other leftovers (blue and white), and, within one level of a channel, the sample of the picture
@@ -277,7 +277,7 @@ private Q_SLOTS:
         }
         QVERIFY2(most <= (factor == 1 ? 0 : 2), qPrintable(QStringLiteral("a channel differs by %1 from the picture on that ground").arg(most)));
     }
-    // The verdict of a drawing in one ink on a transparent background (row 1316): its darkness as the ink's opacity, at its
+    // The verdict of a drawing in one ink on a transparent background: its darkness as the ink's opacity, at its
     // own size and three times larger. Each of the inks below is two pictures, as the drawing on white paper
     // is; over one ground alone the ink as bright as it had no edge left to compare (too little to compare: a pair).
     void inkOnTransparency_data()
@@ -388,8 +388,8 @@ private Q_SLOTS:
         }
         QVERIFY2(two.isEmpty(), qPrintable(two.join(QLatin1Char('\n'))));
     }
-    // The sample is Qt's smooth reduction of the whole picture, nothing else (row 1311 continuation 2, "one reduction, the
-    // layer's"): a picture of fine detail, where a nearest-pixel reduction gives other pixels, reduces to exactly what
+    // The sample is Qt's smooth reduction of the whole picture, nothing
+    // else: a picture of fine detail, where a nearest-pixel reduction gives other pixels, reduces to exactly what
     // QImage::scaled() with Qt::SmoothTransformation gives.
     void sampleIsTheSmoothReduction()
     {

@@ -116,7 +116,7 @@ QList<Segment> segments(const QByteArray &data, const Jpeg &jpeg, unsigned marke
             result << segment;
     return result;
 }
-// An unmarked picture stored turned is shown turned, a marked one as it is stored (row 1318): a mark written into it would
+// An unmarked picture stored turned is shown turned, a marked one as it is stored: a mark written into it would
 // change the eyes the person saw when they chose it. The reason said where the comparison with those eyes, or the
 // descriptor written for them, does not hold for such a file.
 bool storedTurned(const QString &path) { return Picture::appliedOrientation(path) != QImageIOHandler::TransformationNone; }
@@ -424,7 +424,7 @@ Picture::SaveResult Picture::saveCorrection(const QString &path, const Options &
     if (fstat(original.handle(), &source) || !S_ISREG(source.st_mode) || QFileInfo(path).isSymLink())
         return { false, message(QT_TRANSLATE_NOOP("Stereo::PictureSave", "This is a link to the picture, not the picture itself. Save the correction from the picture the link leads to.")) };
     // The save replaces the file by a new one of its name, which its folder allows also for a file the person made read-only:
-    // that file is refused as writing into it would be (row 1316). A read-only disk or folder answers when the new file is made.
+    // that file is refused as writing into it would be. A read-only disk or folder answers when the new file is made.
     if (faccessat(AT_FDCWD, QFile::encodeName(path).constData(), W_OK, AT_EACCESS) && (errno == EACCES || errno == EPERM))
         return { false, message(QT_TRANSLATE_NOOP("Stereo::PictureSave", "The file is read-only. Allow writing to it in its properties, then save again.")) };
     const QByteArray bytes = original.readAll();
@@ -434,8 +434,8 @@ Picture::SaveResult Picture::saveCorrection(const QString &path, const Options &
         return { false, message(QT_TRANSLATE_NOOP("Stereo::PictureSave", "The requested layout, eye order or view is invalid.")) };
     if (requested.view != View::Stereo && requested.view != View::LeftOnly && requested.view != View::RightOnly && requested.view != View::Mono)
         return { false, message(QT_TRANSLATE_NOOP("Stereo::PictureSave", "The requested layout, eye order or view is invalid.")) };
-    // A packing chosen for a picture without a mark shows its views at half size by the guess or the person's word (row
-    // 747). The marks this save writes cannot say so: PNG's sTER holds only the eye order (PNG Extensions 1.4.0, 3.6), and
+    // A packing chosen for a picture without a mark shows its views at half size by the guess or the person's
+    // word. The marks this save writes cannot say so: PNG's sTER holds only the eye order (PNG Extensions 1.4.0, 3.6), and
     // the JPS descriptor written into a file that had none sets no half size flag; saved, each view would be shown squeezed.
     if (viewSizeFor(path, requested) == ViewSize::Half)
         return { false,

@@ -146,7 +146,7 @@ int stereo_policy_picture_pair_by_content(const unsigned char *rgb, int width, i
     return textured >= BLOCKS_MIN && matched >= (int)ceilf(MATCHED_SHARE * textured) && level >= (int)ceilf(LEVEL_SHARE * matched);
 }
 
-/* Are the two halves of an unmarked picture certainly two different pictures? (row 1311; the header says how.) */
+/* Are the two halves of an unmarked picture certainly two different pictures? (the header says how.) */
 
 #define TWO_BLOCK 16 /* side of a block, in sample pixels */
 #ifndef TWO_VERTICAL

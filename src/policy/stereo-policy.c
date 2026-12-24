@@ -417,7 +417,7 @@ int stereo_policy_video_views(int coded_width, int coded_height, int sar_num, in
      * 5.1.4.1.28.12 and .13) is the size of one plane, so it says how much of the frame one view is. A plane as large as the frame is
      * the elements' default (the pixel size) and says nothing. Muxers also write the whole frame's size: a size of which one view
      * could not be a whole picture is one plane, and any other is the whole frame of two whole pictures, so its views are full
-     * (ORDER 577: one view of it narrower than 4:3 side by side, 8:3 or wider stacked, makes it one plane). */
+     * (one view of it narrower than 4:3 side by side, 8:3 or wider stacked, makes it one plane). */
     if (plane_width > 0 && plane_height > 0 && !(plane_width == coded_width && plane_height == coded_height)) {
         if (!stereo_policy_matroska_one_plane(plane_width, plane_height, layout)) {
             set(decided_by, STEREO_POLICY_VIEWS_BY_MARK);

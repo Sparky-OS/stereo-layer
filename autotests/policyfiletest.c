@@ -75,9 +75,9 @@ int main(void)
     CHECK(stereo_policy_set_file_choice(b, NULL) == 0);
     CHECK(entries(state) == 0);
 
-    /* the size of the views (row 747): kept beside the choice in the file's own record, also when two paths share the
+    /* the size of the views: kept beside the choice in the file's own record, also when two paths share the
      * entry file; a new choice keeps it; it follows a moved folder (picturetest follows a moved file, with the store's
-     * own hash: a single file moved between two paths of one entry file loses its record in this build, before row 747
+     * own hash: a single file moved between two paths of one entry file loses its record in this build, in earlier versions
      * too); GUESSED forgets it alone, and forgetting the choice forgets it with the record */
     int views = 99;
     char folder[PATH_MAX], moved[PATH_MAX], inner[PATH_MAX], inner_moved[PATH_MAX];

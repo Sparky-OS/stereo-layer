@@ -10,8 +10,8 @@ namespace Stereo
 {
 // The text a view carries when it is shown at another size than its samples (a half size view of a pair whose packing the
 // person chose: Picture::oneViewSize()), "WIDTHxHEIGHT" in the picture's pixels. The name is the declaration's own for the
-// same idea, the display size of one view (_KDE_NET_WM_STEREO_CONTENT_ONE_VIEW_SIZE, Daniel, 2026-10-22: "no eye or side,
-// just 'one view'"). Empty when the view is shown at its own size.
+// same idea, the display size of one view
+// (_KDE_NET_WM_STEREO_CONTENT_ONE_VIEW_SIZE). Empty when the view is shown at its own size.
 inline constexpr QLatin1StringView oneViewSizeKey("Stereo3DOneViewSize");
 
 // The size view is shown at: the size it carries in oneViewSizeKey, or its own.

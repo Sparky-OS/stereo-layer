@@ -1,16 +1,16 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // SPDX-FileCopyrightText: 2026 Daniel Campos Ramos <Capitain_Jack@yahoo.com>
 
-// What the halves' question (row 1311) never touches, through the layer's public API only, so that it also runs on a
+// What the halves' question never touches, through the layer's public API only, so that it also runs on a
 // layer that asks it of every file: a file the person keeps one eye of, and a .pns, are pairs even where their halves are
 // two pictures, no halves line is written for them and the line that says the halves are not asked is; a file with only
-// a kept swap (in the store, or in the older swap attribute) is what it is without it, its eyes swapped (row 1316); a
+// a kept swap (in the store, or in the older swap attribute) is what it is without it, its eyes swapped; a
 // picture that cannot be decoded whole gets no
-// picture from load(), with a warning and a sentence that names its size, damage, or both where the file does not settle it, and its thumbnail is judged from a second, scaled decode (row 1316);
+// picture from load(), with a warning and a sentence that names its size, damage, or both where the file does not settle it, and its thumbnail is judged from a second, scaled decode;
 // an unmarked picture turned by its file's orientation (EXIF, JPEG XL) is judged as it is shown, on every route, its eyes
-// the halves of the picture as shown (row 1318); a drawing on a transparent background is flat in each of the twelve inks
-// of inkOnTransparency_data() (row 1316); which files a file manager offers the per-file input menu for by their shape (row 1316); and a mark that lies
-// past the file's first MiB is read (row 1316). The picture whose halves are two pictures is the sample of the first
+// the halves of the picture as shown; a drawing on a transparent background is flat in each of the twelve inks
+// of inkOnTransparency_data(); which files a file manager offers the per-file input menu for by their shape; and a mark that lies
+// past the file's first MiB is read. The picture whose halves are two pictures is the sample of the first
 // guide drawing (twopictures/, figure 0.337).
 
 #include "picture.h"
@@ -130,7 +130,7 @@ QString eitherWay(const QSize &size)
         + QStringLiteral("it may be larger than this program can read, or the file may be damaged. If a picture editor opens the file, save a smaller copy there and use the copy.");
 }
 
-// A good picture whose reader says another size than it takes, or none (row 1366): the kind by the file's name
+// A good picture whose reader says another size than it takes, or none: the kind by the file's name
 bool writeSizeSaidOtherwise(const QString &path, const QSize &size)
 {
     const QString name = QFileInfo(path).fileName(), stored = QStringLiteral(UNSETTLED_DIR "/") + name;
@@ -343,10 +343,10 @@ private Q_SLOTS:
         QCOMPARE(halvesLines(), 2);
     }
 
-    // A kept "Swap left and right eyes" alone does not say what the file is (row 1316): its packing is decided exactly as with
+    // A kept "Swap left and right eyes" alone does not say what the file is: its packing is decided exactly as with
     // no choice, then the eyes are swapped, in the store or in the older swap attribute (user.stereo-policy.swap-eyes),
     // for the viewer and the thumbnail. A drawing stays flat, a real pair stays a pair with its eyes swapped, the three
-    // pairs the colour test alone takes for red and cyan (row 1314) stay pairs, a red-cyan picture stays what it was, and
+    // pairs the colour test alone takes for red and cyan stay pairs, a red-cyan picture stays what it was, and
     // a .pns stays the pair its name says.
     void keptSwap_data()
     {
@@ -451,9 +451,9 @@ private Q_SLOTS:
     }
 
     // The whole picture cannot be decoded (Qt's allocation limit, as QT_IMAGEIO_MAXALLOC sets it). The viewer's route gets
-    // no picture, as before row 1316, and a warning in the layer's category says why, also where debug lines are off (as
-    // Debian's qtlogging.ini sets them): a reduced picture handed over as the picture would be a silent substitute (row
-    // 1316). The thumbnail's route, asked for a small picture, reads it again scaled by JPEG's handler with its halves as
+    // no picture, as in earlier versions, and a warning in the layer's category says why, also where debug lines are off (as
+    // Debian's qtlogging.ini sets them): a reduced picture handed over as the picture would be a silent
+    // substitute. The thumbnail's route, asked for a small picture, reads it again scaled by JPEG's handler with its halves as
     // wide as the sample and compares them from that: the drawing is flat and the real pair a pair, as decoded whole.
     void notDecodedWhole_data()
     {
@@ -492,7 +492,7 @@ private Q_SLOTS:
     }
 
     // A thumbnail that gets no picture says why in the same words and the same category, as a warning, also where debug lines
-    // are off (row 1316): a file that cannot be opened, and one that cannot be decoded, scaled or whole.
+    // are off: a file that cannot be opened, and one that cannot be decoded, scaled or whole.
     void thumbnailSaysWhy()
     {
         const QString broken = dir.filePath(QStringLiteral("broken.png"));
@@ -557,7 +557,7 @@ private Q_SLOTS:
     }
     // API 1.26.3 ends
 
-    // load()'s overload that says why there is no picture (row 1316): a sentence for the person beside the warning, empty with a picture
+    // load()'s overload that says why there is no picture: a sentence for the person beside the warning, empty with a picture
     void notDecodedWholeSaid()
     {
         const QImage big = twoPictures().scaled(2400, 750, Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
@@ -581,7 +581,7 @@ private Q_SLOTS:
     }
 
     // A picture that is only too large is told by its size in every format, when it is opened and at the save, and a damaged
-    // one as damaged (row 1316, continuation 9). Qt's PNG reader has no size left after its read failed, and a picture of 16
+    // one as damaged. Qt's PNG reader has no size left after its read failed, and a picture of 16
     // bits a channel takes eight bytes a pixel: with four this one would seem to fit. Qt counts at least four bytes a pixel
     // (QImageReader::setAllocationLimit()): at their own depth the grey, palette and one-bit pictures would all seem to fit.
     void tooLargeOrDamaged_data()
@@ -656,8 +656,8 @@ private Q_SLOTS:
         }
     }
 
-    // Where nobody states what a reader counts, or its most is more than the limit, one sentence is true either way (row
-    // 1316, continuations 11 and 12): a good picture this program cannot take is never told as
+    // Where nobody states what a reader counts, or its most is more than the limit, one sentence is true either
+    // way: a good picture this program cannot take is never told as
     // damaged alone, and a damaged one that fits is never told as too large alone. The same files cut short at the same limit
     // get the same sentence, and a damaged picture whose depth is known and that fits is told as damaged, also where it is
     // more than half the limit (at 32 bits a pixel; a minimum of 64 would call it too large).
@@ -735,7 +735,7 @@ private Q_SLOTS:
         QVERIFY2(problem.startsWith(QStringLiteral("The picture, 1200 by 400 pixels, is larger than this program can read.")), qPrintable(problem));
     }
 
-    // A count that was measured is no bound (row 1316, continuation 12): each of these good pictures fits the limit at the size
+    // A count that was measured is no bound: each of these good pictures fits the limit at the size
     // and the depth its file says, and its reader refuses it, since it counts more: planes of full chroma, a layer or a frame
     // larger than the canvas, the picture before its clean aperture. Read without a limit, never told as damaged alone under
     // one; and the same file cut short is told either way too (autotests/unsettled/README.md).
@@ -857,7 +857,7 @@ private Q_SLOTS:
         QVERIFY2(problem.endsWith(QStringLiteral(" The file may be damaged.")), qPrintable(problem));
     }
 
-    // The size a reader says is not always the one it takes (row 1366): an animated WebP over the limit has none said, an ICO and
+    // The size a reader says is not always the one it takes: an animated WebP over the limit has none said, an ICO and
     // a CUR say the entry of their directory and take the PNG in it whole, a GIF says its first frame and takes its screen, an XBM
     // is known by a decode alone, and the grid of a JPEG 2000 may be finer than its samples. A good one is told by the size taken,
     // or either way where the file does not say it in its first bytes; one damaged that fits is not told as too large, and with no
@@ -921,7 +921,7 @@ private Q_SLOTS:
         }
     }
 
-    // Qt's XBM reader says a size of any file with two definitions of numbers in its first lines (row 1374): of a C header it is
+    // Qt's XBM reader says a size of any file with two definitions of numbers in its first lines: of a C header it is
     // told as before, as damaged; of an XBM, whose array of hexadecimal values follows, it is the picture's
     void headerThatIsNoPicture_data()
     {
@@ -1001,8 +1001,8 @@ private Q_SLOTS:
         QVERIFY2(problem.endsWith(QStringLiteral(" The file may be damaged.")), qPrintable(problem));
     }
 
-    // A HEIC, a JPEG 2000 and a JPEG XL cut within the boxes that say their size: nobody says it, so neither cause is named alone (row
-    // 1316, continuation 11). The reader of a JPEG XL says a size of its files and no depth, so its header is not known to be damaged
+    // A HEIC, a JPEG 2000 and a JPEG XL cut within the boxes that say their size: nobody says it, so neither cause is named
+    // alone. The reader of a JPEG XL says a size of its files and no depth, so its header is not known to be damaged
     void noSizeSaid_data()
     {
         QTest::addColumn<QByteArray>("format");
@@ -1020,7 +1020,7 @@ private Q_SLOTS:
         QCOMPARE(problem, eitherWay(QSize()));
     }
 
-    // A JPEG XL or a HEIF turned by its orientation, unmarked, is judged as it is shown (row 1318): its shape and its halves after the
+    // A JPEG XL or a HEIF turned by its orientation, unmarked, is judged as it is shown: its shape and its halves after the
     // turn, from the viewer's route and the thumbnail's alike, in each of the four orientations that turn it a quarter; a
     // pair's eyes are the halves of the picture as shown, and a flat one is handed to the viewer turned as it is shown.
     void turnedJpegXlAndHeif_data()
@@ -1067,7 +1067,7 @@ private Q_SLOTS:
         }
     }
 
-    // A JPEG turned by its EXIF orientation, unmarked, is judged as it is shown (row 1318), as the JPEG XL above: Qt's
+    // A JPEG turned by its EXIF orientation, unmarked, is judged as it is shown, as the JPEG XL above: Qt's
     // reader keeps the stored orientation unless asked (autoTransform is off by default), and the layer turns the picture
     // it decoded as stored by the file's orientation before its shape and its halves are asked.
     void turnedJpeg_data()
@@ -1104,7 +1104,7 @@ private Q_SLOTS:
     }
 
     // Orientations that mirror or turn a picture half round (EXIF 2, 3, 4) keep its shape and change which half is seen on
-    // the left: the eyes of an unmarked pair are the halves of the picture as shown (row 1318).
+    // the left: the eyes of an unmarked pair are the halves of the picture as shown.
     void mirroredJpeg_data()
     {
         QTest::addColumn<int>("orientation");
@@ -1128,7 +1128,7 @@ private Q_SLOTS:
     }
 
     // The viewer's own reader (Gwenview's adapter: the bytes read with Qt's default, the orientation not applied, then
-    // Picture::fromReader() with the file's path): the same verdict and the same eyes as load() (row 1318).
+    // Picture::fromReader() with the file's path): the same verdict and the same eyes as load().
     void turnedOnTheViewersRoute()
     {
         const QImage wide = realPair().scaled(2400, 675, Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
@@ -1145,8 +1145,8 @@ private Q_SLOTS:
         QVERIFY2(eyesAsShown(viewer, shownPicture(path)), "the viewer's route does not show the pair as shown");
     }
 
-    // A packing the person gives a turned picture without a mark has its view size guessed from the frame as shown (row
-    // 747 and 1318): stored 1080x3840 (the shape of no single picture's pair: half size views) and shown 3840x1080, two
+    // A packing the person gives a turned picture without a mark has its view size guessed from the frame as
+    // shown: stored 1080x3840 (the shape of no single picture's pair: half size views) and shown 3840x1080, two
     // 16:9 pictures side by side, so full size views.
     void turnedViewSize()
     {
@@ -1174,8 +1174,9 @@ private Q_SLOTS:
         QCOMPARE(reader.read().size(), QSize(600, 160));
     }
 
-    // A mark past the file's first MiB (row 1316; PNG third edition 14.3.2 and ITU-T T.81 B.1.1.4: a chunk or a marker
-    // segment is found by the lengths before it, wherever the writer put it): a PNG with 1.1 MiB of text before its sTER,
+    // A mark past the file's first MiB (PNG third edition 14.3.2 and ITU-T T.81 B.1.1.4: a chunk or a marker segment is found
+    // by the lengths before it, wherever the writer put
+    // it): a PNG with 1.1 MiB of text before its sTER,
     // and a JPS whose descriptor follows 1.1 MiB of other segments, are marked on every route; the drawing they declare a
     // pair is a pair by its mark, never flat by its halves, and no file manager offers it a packing by its shape.
     void markPastOneMiB_data()
@@ -1226,7 +1227,7 @@ private Q_SLOTS:
     }
 
     // A drawing on a transparent background, in twelve inks from black to white: flat on both routes, its halves two
-    // pictures (row 1316). Asked over one ground, the ink as bright as the ground has no edge left: black over black
+    // pictures. Asked over one ground, the ink as bright as the ground has no edge left: black over black
     // (1.26.0), #6e6e6e to #8c8c8c and the red #e63946 over mid grey (1.26.1, 1.26.2).
     void inkOnTransparency_data()
     {
@@ -1247,7 +1248,7 @@ private Q_SLOTS:
         QVERIFY(said(QStringLiteral("flat: the halves are two pictures")));
     }
 
-    // The save into a file stored turned (row 1318): what the person sees after it, reloaded in any program, are the eyes of
+    // The save into a file stored turned: what the person sees after it, reloaded in any program, are the eyes of
     // before it; a save that cannot give that is refused with its reason, the file untouched and the choice kept. A mark is
     // read for the picture as stored, so an unmarked picture turned by orientation 2, 3, 4, 6 or 8 is refused, whether the
     // person kept a packing, a swap alone or Not 3D; an upright one is saved.
@@ -1301,8 +1302,8 @@ private Q_SLOTS:
         QVERIFY(Picture::setFileChoice(path, {}));
     }
 
-    // The files a file manager offers the per-file input menu for by their shape (row 1316): unmarked, a pair's shape as
-    // shown (row 1318), not a drawing, whatever the halves decided; a file with a mark, the .pns name, another shape, a
+    // The files a file manager offers the per-file input menu for by their shape: unmarked, a pair's shape as
+    // shown, not a drawing, whatever the halves decided; a file with a mark, the .pns name, another shape, a
     // turned JPEG shown tall, or a drawing is not among them.
     void unmarkedInPairShape_data()
     {

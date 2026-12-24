@@ -106,7 +106,7 @@ Controls.Menu {
         onObjectRemoved: (index, object) => root.removeItem(object as Item)
     }
 
-    // The size of the views of a picture without a mark given one of those packings: offered only there (row 747)
+    // The size of the views of a picture without a mark given one of those packings: offered only there
     Controls.MenuSeparator {
         readonly property bool offered: root.choice.viewSizeOffered
 

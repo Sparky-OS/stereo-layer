@@ -67,7 +67,7 @@ QImage twoPicturesSample(const QImage &picture, const QColor &ground)
         // sample takes each pixel as it shows over one ground, after the scaling (which mixes neighbours by their
         // opacity): the scaled and the unscaled picture give a transparent pixel the same colour, and two halves whose
         // transparent parts hold different leftovers are compared by what shows. Without this both branches kept the
-        // leftovers (measured, row 1311). Which ground is the caller's question (twoPictures()).
+        // leftovers (measured). Which ground is the caller's question (twoPictures()).
         QImage over(even.size(), QImage::Format_RGB32);
         over.fill(ground);
         QPainter painter(&over);
@@ -98,7 +98,7 @@ TwoPictures twoPictures(const QImage &picture)
         return over;
     }
     // Any one ground hides the ink that is as bright as it is: over black a black drawing on a transparent background had
-    // no edge left and stayed a pair, over mid grey (1.26.1 and 1.26.2) the mid tones and an ordinary red did (row 1316).
+    // no edge left and stayed a pair, over mid grey (1.26.1 and 1.26.2) the mid tones and an ordinary red did.
     // No ink is as bright as black and as white at once, so the picture is asked over both. Halves that are two pictures
     // over either ground are two pictures; otherwise halves that match over either are views of one scene, and a doubt
     // over both stays a doubt.

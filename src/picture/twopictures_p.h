@@ -10,7 +10,7 @@
 
 namespace Stereo
 {
-// The last safety net's question about an unmarked picture in the shape of a pair (row 1311): are its halves certainly two
+// The last safety net's question about an unmarked picture in the shape of a pair: are its halves certainly two
 // different pictures? stereo_policy_picture_two_pictures() answers it from a sample; the sample is made here, by one
 // reduction for every route a picture takes (the viewer's whole decode, a thumbnail's, a program's own image), so that a
 // thumbnail and the full picture get one verdict.
@@ -35,7 +35,7 @@ struct TwoPictures {
 QImage twoPicturesSample(const QImage &picture, const QColor &ground = Qt::black);
 
 // The verdict for a picture, through its sample; a picture with transparency is asked over black and over white, and is
-// two pictures if either sample says so (row 1316: over one ground the ink as bright as the ground is not seen).
+// two pictures if either sample says so (over one ground the ink as bright as the ground is not seen).
 TwoPictures twoPictures(const QImage &picture);
 
 // The verdict for a sample that twoPicturesSample() made (the layer's fixtures hand theirs here).

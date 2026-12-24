@@ -211,7 +211,7 @@ STEREO_POLICY_EXPORT int stereo_policy_video_views(int coded_width, int coded_he
 /*
  * Whether a Matroska side by side or top and bottom track's DisplayWidth and DisplayHeight are the size of one plane, as
  * RFC 9559 section 18.10 describes them, or of the whole frame, which the elements default to (5.1.4.1.28.12 and .13) and
- * muxers commonly write (ORDER 577): one plane when a view of the frame they would otherwise be could not be a whole
+ * muxers commonly write: one plane when a view of the frame they would otherwise be could not be a whole
  * picture, narrower than 4:3 side by side or 8:3 or wider stacked. Only the ratio of the two matters (any DisplayUnit but
  * 4, unknown). Returns 1 for one plane, 0 for the whole frame, -1 for a bad argument or another layout.
  */
@@ -272,8 +272,8 @@ STEREO_POLICY_EXPORT int stereo_policy_video_layout_named(int width, int height,
  * allowing a shift of up to a thirtysecond of the width; the pair of halves that matches clearly better than the other
  * (STEREO_POLICY_HALVES_MARGIN_PERCENT of the other's difference) and is close in itself
  * (STEREO_POLICY_HALVES_CLOSE_PERCENT of the brightness range) is the packing. Returns STEREO_POLICY_HALVES_SIDE_BY_SIDE,
- * _TOP_AND_BOTTOM or _UNKNOWN (a flat picture, an ordinary picture, a bad argument). A still picture's content test, in
- * the photos lane's entry, may share this code later.
+ * _TOP_AND_BOTTOM or _UNKNOWN (a flat picture, an ordinary picture, a bad argument). A still picture's content test
+ * may share this code later.
  */
 #define STEREO_POLICY_HALVES_MARGIN_PERCENT 60
 #define STEREO_POLICY_HALVES_CLOSE_PERCENT 12
@@ -321,11 +321,11 @@ STEREO_POLICY_EXPORT int stereo_policy_picture_pair_by_shape(int width, int heig
 STEREO_POLICY_EXPORT int stereo_policy_picture_pair_by_content(const unsigned char *rgb, int width, int height, int stride);
 
 /*
- * The last safety net's one question about an unmarked still picture in the shape of a pair (row 1311): are its two
+ * The last safety net's one question about an unmarked still picture in the shape of a pair: are its two
  * halves certainly two different pictures? Two views of one scene hold the same things a little to the side; two
  * pictures side by side (two drawings, a screenshot, a strip of photographs) hold things the other half lacks. The
  * question is turned round from stereo_policy_picture_pair_by_content()'s "is it positively a pair?", which left real
- * pairs with little depth flat (ORDER 504): every doubt is a pair.
+ * pairs with little depth flat: every doubt is a pair.
  *
  * The caller hands the sample of the picture, never the picture: both halves side by side, each reduced to
  * STEREO_POLICY_TWO_PICTURES_VIEW pixels wide (a narrower half as it is), as 8-bit RGB, three bytes a pixel, stride bytes a
@@ -354,7 +354,7 @@ STEREO_POLICY_EXPORT int stereo_policy_picture_pair_by_content(const unsigned ch
  * STEREO_POLICY_TWO_PICTURES_TOO_LITTLE (both a pair: a doubt stays a pair), or -1 for a bad argument. The caller asks it
  * only of a picture the shape rule makes a pair and that carries no mark and no per-file choice.
  *
- * Measured on row 1311's three sets (77 real pairs, 40 flat pictures and 12 of the hard middle, each also as a JPEG):
+ * Measured on the three sets (77 real pairs, 40 flat pictures and 12 of the hard middle, each also as a JPEG):
  * the highest share of a real pair is 0.196 (one eye turned 3 degrees), the lowest of a flat picture 0.258; a file
  * manager's icon grid (0.000 to 0.120) and a wide list whose right half is blank (too little) stay pairs, and the
  * person's "Not 3D" for the file is their correction. The figures of every file are the layer's fixtures

@@ -11,7 +11,7 @@ namespace Stereo
 {
 class DepthWindow;
 // Where an item of a Qt Quick window sits in depth on a stereo output, in the words the desktop uses for its own surfaces: the
-// screen, popped in front of it, sunk behind it (Daniel, 2026-10-05), as a fraction of the person's limits, the ones Stereo KWin
+// screen, popped in front of it, sunk behind it, as a fraction of the person's limits, the ones Stereo KWin
 // gives the output the window mainly sits on (kde_stereo_depth_v1.depth_limits: the person's PoppedLimit and SunkLimit of kwinrc
 // [StereoDepth], built on that display). 1 is the popped limit, -1 the sunk limit, 0 the screen; anything between is valid, nothing
 // beyond. The edition's own artwork can explicitly set artworkDepthMultiple (default 1) to stand at a stated multiple of

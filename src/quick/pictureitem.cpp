@@ -279,7 +279,7 @@ QSGNode *PictureItem::updatePaintNode(QSGNode *node, UpdatePaintNodeData *)
         // over (each edge at the nearest whole device pixel). The item itself may lie on parts of a pixel at a scale that
         // is not whole (125 %), and the scene graph's rasteriser takes a pixel whose centre is on a rectangle's left or
         // top edge: a hole drawn at the item's own place could start a device pixel before the surface, and the desktop
-        // showed through that column (Koko at 125 %, ORDER 551c).
+        // showed through that column (Koko at 125 %).
         const qreal ratio = window()->devicePixelRatio();
         const QPointF origin = mapToScene(QPointF(0, 0));
         const auto device = [ratio](int logical) { return qRound(logical * ratio) / ratio; };

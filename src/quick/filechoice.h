@@ -91,7 +91,7 @@ class STEREO_LAYER_EXPORT FileChoice : public QObject
     Q_PROPERTY(bool saveEnabled READ saveEnabled NOTIFY stateChanged)
     Q_PROPERTY(QString saveText READ saveText CONSTANT)
     Q_PROPERTY(QString saveToolTip READ saveToolTip CONSTANT)
-    // The size of the views of a picture without a mark given side by side or top and bottom (row 747), offered only
+    // The size of the views of a picture without a mark given side by side or top and bottom, offered only
     // there: halfViews is the size shown now (the person's word for the file, else the guess); setting it keeps the
     // word. Last, so the properties programs built on 1.24 know keep their places.
     Q_PROPERTY(bool viewSizeOffered READ viewSizeOffered NOTIFY stateChanged)

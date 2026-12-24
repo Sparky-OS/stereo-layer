@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Daniel Campos Ramos <Capitain_Jack@yahoo.com>
 // StereoPicture's place: a pair is a surface of its own, laid flat over the window, so it cannot follow a rotation, a scale, an
 // opacity or a clip that cuts the item; a clip that holds the whole item (a Kirigami page and its ColumnView both clip) takes
-// nothing from it (ORDER 63). And where the picture is drawn flat for one of those reasons, the log says why, once for each reason.
+// nothing from it. And where the picture is drawn flat for one of those reasons, the log says why, once for each reason.
 #include "pictureitem.h"
 #include "screenmode.h"
 #include <KScreen/Config>

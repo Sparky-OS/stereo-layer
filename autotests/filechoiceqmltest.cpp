@@ -261,7 +261,7 @@ private Q_SLOTS:
             QStringList qml;
             for (FileChoiceEntries *group : {choice.top(), choice.whole(), choice.interleaved(), choice.sequence(), choice.anaglyph(), choice.depth()}) {
                 qml += modelLabels(group);
-                // the two sizes of the views follow the packings they are the sizes of (row 747)
+                // the two sizes of the views follow the packings they are the sizes of
                 if (group == choice.whole()) {
                     qml << choice.halfViewsText() << choice.fullViewsText();
                 }
@@ -356,8 +356,9 @@ private Q_SLOTS:
         QCOMPARE(kept.inputOrder, Picture::EyeOrder::RightFirst);
         QVERIFY(choice.saveEnabled());
         QVERIFY(!choice.choose(QStringLiteral("no-such-entry")));
-        // the widgets' menu shows the same mark at once: one store (the size of the views is found when the menu is
-        // about to be shown, row 1316)
+        // the widgets' menu shows the same mark at once: one store (the size of the views is found when the menu is about
+        // to be
+        // shown)
         FileChoiceMenu menu;
         menu.setFiles({m_picture});
         Q_EMIT menu.aboutToShow();
@@ -368,7 +369,7 @@ private Q_SLOTS:
                 checked.append(action->text());
             }
         }
-        // and the size of its views, a question for a picture without a mark given side by side (row 747): two
+        // and the size of its views, a question for a picture without a mark given side by side: two
         // pictures side by side at 4:1 are full size views by the guess
         QCOMPARE(checked, (QStringList{QStringLiteral("Side by side, right eye first"), QStringLiteral("Full size views")}));
         // the swap
@@ -592,7 +593,7 @@ private Q_SLOTS:
 
     void theViewSizeInBothFaces()
     {
-        // Row 747: a picture without a mark given side by side has a size of views to choose, in both faces, from one
+        // A picture without a mark given side by side has a size of views to choose, in both faces, from one
         // state: the guess first (a 16:9 frame holds half size views), the person's word after; a video never.
         QImage frame(64, 36, QImage::Format_RGB32);
         frame.fill(Qt::red);
@@ -614,7 +615,7 @@ private Q_SLOTS:
         QAction *half = action(choice.halfViewsText());
         QAction *full = action(choice.fullViewsText());
         QVERIFY(half && full);
-        // the menu is open from here on: what it shows is found then (row 1316)
+        // the menu is open from here on: what it shows is found then
         Q_EMIT menu.aboutToShow();
         // no packing chosen: no size to choose
         QVERIFY(!choice.viewSizeOffered());
@@ -644,7 +645,7 @@ private Q_SLOTS:
         QCOMPARE(Picture::fileViewSize(path), Picture::ViewSize::Unknown);
     }
 
-    // Row 1316: the swap and the save are per file, never per list. A program that shows several files, some as pairs
+    // The swap and the save are per file, never per list. A program that shows several files, some as pairs
     // and some flat, and says "shown as a pair" for the list (Dolphin +stereo3d11 did) gets the swap written only into
     // the files the layer shows as pairs: a flat drawing selected beside a real pair is never given a swap, and stays flat.
     void aSwapOnlyForThePairs()
@@ -681,7 +682,7 @@ private Q_SLOTS:
         QVERIFY(!Picture::hasFileChoice(pair) && !Picture::hasFileChoice(drawing));
     }
 
-    // Row 1316: a file of the list the layer cannot judge (a video among pictures, in a program that says one word for the
+    // A file of the list the layer cannot judge (a video among pictures, in a program that says one word for the
     // list) is never dropped without a word: failed() names it with the reason, and the pair still gets its swap.
     void aFileThatCannotBeJudgedIsTold()
     {
@@ -721,7 +722,7 @@ private Q_SLOTS:
         }
     }
 
-    // Rows 1316 and 1318: the save is offered for every file that keeps a choice, and its answer comes when it is chosen:
+    // The save is offered for every file that keeps a choice, and its answer comes when it is chosen:
     // the file is written, or failed() names it with the reason, for one file selected alone as for several; the file and
     // the choice stay then. An entry that is not offered with no word of why leaves the person with nothing.
     void theSaveAnswersWhenItIsChosen_data()
@@ -825,7 +826,7 @@ private Q_SLOTS:
         }
     }
 
-    // Several files: each is answered, the one that keeps no choice too (row 1316, continuation 10)
+    // Several files: each is answered, the one that keeps no choice too
     void theSaveAnswersForEachFile()
     {
         const QString good = m_dir.filePath(QStringLiteral("each-good.jpg")), turned = m_dir.filePath(QStringLiteral("each-turned.jpg")),
@@ -865,7 +866,7 @@ private Q_SLOTS:
         Q_EMIT menu.aboutToHide();
     }
 
-    // Row 1316, continuation 8: every refusal the menu can give, each driven through the menu of Qt Widgets and of QML while it
+    // Every refusal the menu can give, each driven through the menu of Qt Widgets and of QML while it
     // stands open: the file's name and its own reason, the file and what is kept for it untouched.
     void everyRefusalThroughTheMenu_data()
     {
@@ -977,7 +978,7 @@ private Q_SLOTS:
         }
     }
 
-    // Row 1316, continuation 9: the act's one message stands any file name. A long name is shortened in the middle, a name with
+    // The act's one message stands any file name. A long name is shortened in the middle, a name with
     // markup or a line break stays one line of plain text, wherever the file stands in the list, and the other files' lines are
     // whole. A label takes a text for rich text by its first line (Qt::mightBeRichText()) and is as wide as its longest word.
     void anyFileNameInTheMessage_data()
@@ -1126,7 +1127,7 @@ private Q_SLOTS:
         }
     }
 
-    // Outside the save too, a click that changes nothing says why (row 1316, continuation 9); one that finds things as the
+    // Outside the save too, a click that changes nothing says why; one that finds things as the
     // person asked for them already stays silent
     void noClickWithoutAnAnswer()
     {
@@ -1219,7 +1220,7 @@ private Q_SLOTS:
     }
 
     // API 1.26.6 begins
-    // Pictures and videos selected together (row 1316): the list is the first file's kind, and each file gets the act as what
+    // Pictures and videos selected together: the list is the first file's kind, and each file gets the act as what
     // it is, or is named with the reason; what the program shows flat and has no list for is named by every act but the one
     // that asks for what it has already (a swap taken back, "Automatic")
     void picturesAndVideosTogether()
@@ -1299,7 +1300,7 @@ private Q_SLOTS:
         }
     }
 
-    // One rule for every act (row 1316, continuation 10): of a selection of a pair, a flat picture, a file that cannot be judged
+    // One rule for every act: of a selection of a pair, a flat picture, a file that cannot be judged
     // and a video the program left out of the list, each gets the act or is told of in the one message, by the program's word
     // for the files (Dolphin's) and by one word for the list. The row of an act alone fails when that act leaves one out.
     void everyActAnswersForEveryFile_data()
@@ -1394,7 +1395,7 @@ private Q_SLOTS:
         }
     }
 
-    // What is as the person asked for it already, and one file selected alone, keep the silence they have (row 1316)
+    // What is as the person asked for it already, and one file selected alone, keep the silence they have
     void noWordWhereNothingIsOwed()
     {
         const QString one = m_dir.filePath(QStringLiteral("owed-1.jpg")), two = m_dir.filePath(QStringLiteral("owed-2.jpg")), flat = m_dir.filePath(QStringLiteral("owed-flat.jpg"));
@@ -1451,7 +1452,7 @@ private Q_SLOTS:
         }
     }
 
-    // A file taken away between the menu and the click (row 1316, continuation 11): every act names it with that reason, in the
+    // A file taken away between the menu and the click: every act names it with that reason, in the
     // act's own words, by the program's word for the files and by the layer's verdict, never as changed and never as flat;
     // the file beside it gets the act. In the list, a pair and a flat picture; left out of it, a flat one and a flat one that
     // is there; and one file selected alone.
@@ -1527,7 +1528,7 @@ private Q_SLOTS:
     }
 
     // A damaged picture for which nothing is kept, at the save by the layer's verdict: it cannot be judged, so it is not told
-    // that it is shown flat (row 1316, continuation 11)
+    // that it is shown flat
     void aDamagedPictureWithNothingKeptIsNotCalledFlat()
     {
         const QString pair = m_dir.filePath(QStringLiteral("cut-pair.jpg")), damaged = m_dir.filePath(QStringLiteral("cut-short.jpg"));
@@ -1542,8 +1543,7 @@ private Q_SLOTS:
         QCOMPARE(face.told, QStringList{QStringLiteral("cut-short.jpg was not changed: no 3D correction is kept for it, so there is nothing to save.")});
     }
 
-    // A file of the list that the program left out under another name, a link to it, got the act and is not told of (row 1316,
-    // continuation 11)
+    // A file of the list that the program left out under another name, a link to it, got the act and is not told of
     void aFileLeftOutByAnotherNameIsListed()
     {
         const QString pair = m_dir.filePath(QStringLiteral("named-pair.jpg")), link = m_dir.filePath(QStringLiteral("named-link.jpg"));
@@ -1595,7 +1595,7 @@ private Q_SLOTS:
         }
     }
 
-    // One act, one message (row 1316, continuation 8), whatever the act: a program's message bar holds one message, so a
+    // One act, one message, whatever the act: a program's message bar holds one message, so a
     // message for each file showed the last file's alone. More than six are shortened, and the rest is counted.
     void oneMessageForEachAct_data()
     {
@@ -1753,7 +1753,7 @@ private Q_SLOTS:
         QVERIFY(Picture::setFileChoice(full, {}) && Picture::setFileChoice(half, {}));
     }
 
-    // Row 1316: opening the menu opens no file for a kept swap, "Not 3D" or one eye, one file or several, the first time or
+    // Opening the menu opens no file for a kept swap, "Not 3D" or one eye, one file or several, the first time or
     // later, also when the program gives the files again from its own aboutToShow() handler, which runs after the menu's
     // (Dolphin does); a kept packing, whose size of the views is asked of the file, has it read once for as long as the
     // file and its choice stay. Red on 1.26.3, whose save entry decoded each file, and twice at the first opening.
@@ -1845,7 +1845,7 @@ private Q_SLOTS:
 
     // API 1.26.3 begins
     // The files, their kind and the files shown as pairs given at once: the same state as the three setters give, one after
-    // the other (row 1316: a file manager fills the menu for thousands of files, and each setter reads the store)
+    // the other (a file manager fills the menu for thousands of files, and each setter reads the store)
     void theFilesAtOnce()
     {
         const QString pair = m_dir.filePath(QStringLiteral("once-pair.png"));
@@ -1865,7 +1865,7 @@ private Q_SLOTS:
     }
     // API 1.26.3 ends
 
-    // The program's word per file (row 1316, Dolphin +stereo3d12): the files it shows as pairs. The swap is offered when
+    // The program's word per file (Dolphin +stereo3d12): the files it shows as pairs. The swap is offered when
     // one of them is, or when a file keeps a swap to take back, and written only into those; the save is offered for a file
     // that keeps a choice.
     void aSwapOnlyForTheFilesShownAsPairs()
@@ -1929,7 +1929,7 @@ private Q_SLOTS:
         QVERIFY(Picture::setFileChoice(pair, {}));
     }
 
-    // Row 1316: nothing that needs a file decoded is found when the files are set (a file manager sets them at every
+    // Nothing that needs a file decoded is found when the files are set (a file manager sets them at every
     // change of the selection); the size of the views is found when the menu is about to be shown.
     void theMenuDecidesWhenShown()
     {

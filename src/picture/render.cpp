@@ -131,7 +131,7 @@ EyeCrop cropEyes(const Picture &picture, const QSize &eyePixels, qreal zoom, con
         return {};
     QImage left, right;
     storedEyes(picture, &left, &right);
-    // where a view shows, with the shape of a view (a half size view's, twice its samples' width or height: row 747)
+    // where a view shows, with the shape of a view (a half size view's, twice its samples' width or height)
     const QRectF dest = destination(picture.oneViewSize(), eyePixels, zoom, pan);
     const QRectF visible = dest.intersected(QRectF(QPointF(), QSizeF(eyePixels)));
     if (visible.isEmpty() || dest.isEmpty())

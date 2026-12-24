@@ -268,9 +268,10 @@ STEREO_DIBR_EXPORT int stereo_dibr_unpack(
     const struct stereo_dibr_picture *frame, int packing, int depth_first, int depth_plane, struct stereo_dibr_parts *parts);
 
 /*
- * The options of drawing the views from a picture and its depth map, as one set for every program (Daniel, 2026-11-05: picture
- * plus depth is assembled into full side by side by one common library; where it has options the library carries the best
- * default and the person's choice, and every player shows the same controls). stereo_dibr_options_default() is the best
+ * The options of drawing the views from a picture and its depth map, as one set for every program (picture plus depth is assembled
+ * into full side by side by one common library; where it has options the library carries the best default and the person's choice,
+ * and every player shows the same
+ * controls). stereo_dibr_options_default() is the best
  * way measured on scenes whose true views are known (autotests/dibrbench.c prints the table and fails when it is not the
  * best); a program keeps the person's choice in its own store as the text of stereo_dibr_options_write() and gives it back
  * with stereo_dibr_options_read().

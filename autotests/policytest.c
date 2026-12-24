@@ -157,7 +157,7 @@ static void videoViewsTable(void)
 
 static void matroskaOnePlane(void)
 {
-    /* ORDER 577: one plane only when a view of the whole frame could not be a whole picture */
+    /* One plane only when a view of the whole frame could not be a whole picture */
     CHECK(stereo_policy_matroska_one_plane(1920, 1080, STEREO_POLICY_LAYOUT_SIDE_BY_SIDE) == 1);  /* 960x1080, a squeezed half */
     CHECK(stereo_policy_matroska_one_plane(1280, 720, STEREO_POLICY_LAYOUT_SIDE_BY_SIDE) == 1);   /* a 16:9 plane */
     CHECK(stereo_policy_matroska_one_plane(2560, 720, STEREO_POLICY_LAYOUT_SIDE_BY_SIDE) == 0);   /* two 16:9 views */
@@ -481,7 +481,7 @@ static void countCarried(const char *path, void *data)
         ++*(int *)data;
 }
 
-/* The choice follows a file the program renamed or moved, and a folder's files follow the folder (ORDER 551). */
+/* The choice follows a file the program renamed or moved, and a folder's files follow the folder. */
 static void fileChoiceMove(void)
 {
     char work[] = "policytest-move-XXXXXX", cwd[2048], state[4096], a[4096], b[4096], c[4096], command[8300];
@@ -558,7 +558,7 @@ static void fileChoiceMove(void)
     CHECK(strstr(work, "policytest-move-") != NULL && system(command) == 0);
 }
 
-/* The store drops the choices of files that are gone, a bounded step at each write (ORDER 551). */
+/* The store drops the choices of files that are gone, a bounded step at each write. */
 static void fileChoicePrune(void)
 {
     char work[] = "policytest-prune-XXXXXX", cwd[2048], state[4096], path[4096], kept[4096], command[8300];
@@ -878,7 +878,7 @@ static void siteMarks(void)
     }
 }
 
-/* ORDER 193: the shape rule's 2.40:1 false positive. A mono scope film is no pair: an unmarked frame is side by side only
+/* The shape rule's 2.40:1 false positive. A mono scope film is no pair: an unmarked frame is side by side only
  * from three times as wide as high (two 16:9 pictures are 3.56:1), never at 2.35, 2.39 or 2.40. */
 static void scopeFilm(void)
 {

@@ -48,7 +48,7 @@ public:
     static QString swapWhatsThis();
     static QString saveText();
     static QString saveToolTip();
-    // The two sizes of the views of a picture without a mark given side by side or top and bottom (row 747): the words
+    // The two sizes of the views of a picture without a mark given side by side or top and bottom: the words
     // of the players' input list for the same idea ("Side by Side, Half Size Views", Dragon and Plank Player)
     static QString halfViewsText();
     static QString fullViewsText();
@@ -63,11 +63,11 @@ public:
     void setVideo(bool video);
     bool video() const;
     // One word for the list: the program shows its files as pairs (true, the default) or flat. For one file it is that
-    // file's; for several, a swap is written only into the files the layer itself shows as pairs (row 1316). Forgets the
+    // file's; for several, a swap is written only into the files the layer itself shows as pairs. Forgets the
     // per-file word of setPairFiles().
     void setShownAsPair(bool pair);
     bool shownAsPair() const;
-    // The program's word per file (row 1316): which of the files it shows as pairs now; a file not named is shown flat.
+    // The program's word per file: which of the files it shows as pairs now; a file not named is shown flat.
     // The swap is offered when one of them is (or a file keeps a swap to take back) and written only into those.
     void setPairFiles(const QStringList &paths);
     // The files, their kind and the program's word per file at once: the store is read once for the three
@@ -92,11 +92,11 @@ public:
     bool swapEyes() const;
     bool isSwapEnabled() const;
     // Whether a file of the list keeps a choice, by the store alone: no file is opened to say it, so opening a menu costs
-    // nothing for it. What can go into which file is answered by save(), file by file (row 1316).
+    // nothing for it. What can go into which file is answered by save(), file by file.
     bool isSaveEnabled() const;
     // Whether the first file's views have a size to choose (Picture::fileViewSize() is Half or Full), and which; asked
-    // when it is read (the file may be decoded), not at refresh() (row 1316: a file manager refreshes the list at every
-    // change of the selection), and once for a file that stays as it is with the same choice
+    // when it is read (the file may be decoded), not at refresh() (a file manager refreshes the list at every change of the
+    // selection), and once for a file that stays as it is with the same choice
     bool isViewSizeOffered() const;
     bool halfViews() const;
 

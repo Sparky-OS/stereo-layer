@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // SPDX-FileCopyrightText: 2026 Daniel Campos Ramos <Capitain_Jack@yahoo.com>
 
-// The one sentence with number forms (row 1373), read from the catalogues as the build compiles them: each language says its
+// The one sentence with number forms, read from the catalogues as the build compiles them: each language says its
 // own form for a number, which needs the language's rule in the compiled catalogue beside its texts.
 
 #include <QTest>

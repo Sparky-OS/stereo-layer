@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // SPDX-FileCopyrightText: 2026 Daniel Campos Ramos <Capitain_Jack@yahoo.com>
 
-// What a person sees of an unmarked wide picture (rows 1311 and 1314), through the layer's public API only, so that it also
+// What a person sees of an unmarked wide picture, through the layer's public API only, so that it also
 // runs on a layer without the halves' question: each sample of twopictures/ handed to Picture::fromImages() as a picture
 // with no mark, on a 3D screen. A real pair, and a flat picture the rule keeps a pair, are a side-by-side pair by the
-// shape, never taken for a red-cyan picture where their halves match (row 1314); a flat picture of the set is flat; a
+// shape, never taken for a red-cyan picture where their halves match; a flat picture of the set is flat; a
 // hard-middle file is what its measured verdict says; a red-cyan picture the colour test finds is still found. A sample keeps the picture's shape, and the layer's sample of it is itself
 // (twopicturestest's sampleOfASample), so this is the decision the full picture gets.
 
@@ -58,13 +58,13 @@ private Q_SLOTS:
                 .arg(int(picture.anaglyph));
         };
         // a red-cyan picture the colour test finds, and a real pair it takes for one where the halves are too little to
-        // compare (the colour test runs first there, as before row 1314: two wood panels with no structure at the sample)
+        // compare (the colour test runs first there, as before two wood panels with no structure at the sample)
         if (kind == QLatin1String("red-cyan") || kind == QLatin1String("pair-by-colours")) {
             QVERIFY2(picture.source == Picture::Source::Detection && picture.anaglyph != Picture::AnaglyphColorPair::None,
                 qPrintable(name + QStringLiteral(": not found as an anaglyph: ") + seen()));
             return;
         }
-        // a red-cyan picture the colour test does not find (before row 1311 too) is decided by its halves like any other
+        // a red-cyan picture the colour test does not find (in earlier versions too) is decided by its halves like any other
         const bool decided = kind == QLatin1String("middle") || kind == QLatin1String("red-cyan-missed");
         const bool flat = kind == QLatin1String("flat") || (decided && verdict == QLatin1String("two"));
         if (flat) {

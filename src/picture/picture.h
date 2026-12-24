@@ -91,7 +91,7 @@ public:
     // ICO or a CUR is told without one. A file whose header its reader cannot read, where that reader says size and depth of its
     // files (TIFF, JPEG), is damaged, and so is one no reader knows, also when asked as an XBM. The layer also
     // writes a warning in the org.sparky.stereo.picture category, with the path, the size and the limit. problem is
-    // empty when there is a picture. No reduced picture is handed over in its place (row 1316). An unmarked picture is judged and handed over as it is shown, after the file's own orientation (row 1318).
+    // empty when there is a picture. No reduced picture is handed over in its place. An unmarked picture is judged and handed over as it is shown, after the file's own orientation.
     static Picture load(const QString &path, const Options &options, OutputMode output, QString *problem);
     static Picture load(const QString &path, const Options &options, const DepthOptions &depthOptions, DepthPicture depthPicture, OutputMode output,
         QString *problem);
@@ -140,19 +140,19 @@ public:
     // Whether the two halves of an unmarked picture look like views of one scene, by its pixels, on a reduced copy
     // (stereo_policy_picture_pair_by_content()). For a program that wants the comparison: the decision of load(),
     // loadPair() and fromImages() does not ask it: an unmarked picture within the shape of a pair (2:1 to 3.6:1) is a
-    // pair, as the last safety net, unless its halves are certainly two pictures (row 1311); a pair with little or no
+    // pair, as the last safety net, unless its halves are certainly two pictures; a pair with little or no
     // depth is not told from two pictures by this comparison.
     static bool pairByContent(const QImage &image);
     // Whether the file says nothing of itself (no mark, no format that is one: JPS, MPO, the .pns name; no second picture;
-    // not a drawing) and its shape as shown, after its own orientation (row 1318), is a side by side pair's (2:1 to 3.6:1,
-    // no panorama mark): the pictures whose pair or flat verdict their halves decide (row 1311), a verdict that can be
-    // wrong either way. A file manager offers such a file's per-file input menu whether it shows it flat or as a pair
-    // (row 1316). The person's stored choice is not read. Reads the file's header (all of a JPEG's marker
+    // not a drawing) and its shape as shown, after its own orientation, is a side by side pair's (2:1 to 3.6:1,
+    // no panorama mark): the pictures whose pair or flat verdict their halves decide, a verdict that can be
+    // wrong either way. A file manager offers such a file's per-file input menu whether it shows it flat or as a
+    // pair. The person's stored choice is not read. Reads the file's header (all of a JPEG's marker
     // segments and a PNG's chunks before its picture data), its size first, and asks for no picture. Some of KImageFormats'
     // and Qt's readers decode to say their size (measured: HEIF's and XBM's): a HEIF outside that shape, or one that holds
     // nothing but its picture, is told by its boxes instead; one with something more takes its reader's decode.
     static bool unmarkedInPairShape(const QString &path);
-    // The turn load() applies to the file at path before it hands it over (row 1318): the file's own orientation where the
+    // The turn load() applies to the file at path before it hands it over: the file's own orientation where the
     // picture is handed over as shown (an unmarked picture, and any JPEG XL), none for a marked file, which is handed over
     // as stored, and none where the file's reader turns the picture itself and reports none (AVIF's). For a program that
     // turns pictures itself (an album's own rotation, the EXIF orientation it read): it turns only by what is left, never
@@ -222,7 +222,7 @@ public:
     static SaveResult saveFileChoice(const QString &path);
 
     // The size of the views of a picture that carries no mark and whose packing the person chose, side by side or top and
-    // bottom (row 747). Nothing in such a file says whether each view was squeezed to fit one picture's frame (half size
+    // bottom. Nothing in such a file says whether each view was squeezed to fit one picture's frame (half size
     // views: a 3D television's or a game's capture, 1920x1080 holding two 960x1080 views, each shown as large as the
     // frame) or is a whole picture of its own (full size views: two square photos side by side, each shown as it is). So
     // the views are shown by the guess the layer makes for a mark without a size (stereo_policy_video_views_by_shape():

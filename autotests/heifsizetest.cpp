@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // SPDX-FileCopyrightText: 2026 Daniel Campos Ramos <Capitain_Jack@yahoo.com>
 
-// heifShownSize(): a HEIF file's shown size from its boxes, without a decode (row 1316), on files built here box by box;
+// heifShownSize(): a HEIF file's shown size from its boxes, without a decode, on files built here box by box;
 // what the boxes do not settle is left to the reader (an invalid size). heifPictureAlone(): whether the file holds anything
 // a reader could take for a mark. heifSampleBits() and jp2Size(): the depth and the size a refused picture is counted at.
 

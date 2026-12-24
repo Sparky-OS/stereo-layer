@@ -41,7 +41,7 @@ bool sameInput(const Entry &entry, const Picture::Options &options)
         && (entry.layout == Layout::None || entry.order == options.inputOrder);
 }
 
-// A file's name for a sentence a person reads, which a program shows in a label with a line for each file (row 1316):
+// A file's name for a sentence a person reads, which a program shows in a label with a line for each file:
 // - a line break or another control character in the name is shown as a space;
 // - a label cannot break inside a word (QTBUG-1276), so a long name would make the window as wide as itself: it is shortened
 //   in the middle, between characters as a person sees them, and keeps its start and its end with the suffix;
@@ -88,7 +88,7 @@ QString notShownIn3D()
 }
 }
 
-// The files of one act: each file once, with every name the person selected for it (row 1316). The per-file store is keyed by
+// The files of one act: each file once, with every name the person selected for it. The per-file store is keyed by
 // the file itself, so a picture and a link to it are one file: asked twice, the second answer would speak of what the first
 // had just done. The name told, and written through, is the file's own where it is among them, else the first.
 QList<FileChoiceList::ActFile> FileChoiceList::actFiles(const QStringList &paths)
@@ -116,13 +116,13 @@ QList<FileChoiceList::ActFile> FileChoiceList::actFiles(const QStringList &paths
     return files;
 }
 
-// The one place that says what every act says of the files it left as they were (row 1316, continuation 10): with several
+// The one place that says what every act says of the files it left as they were: with several
 // files selected, each got the act (done), is as the person asked for it already (asAsked), or is told of. A file of the list
 // that the act gave no reason for gets unchanged's; one the program left out of the list gets the reason that it is shown
 // flat, unless what is kept for it is already what the act asks for (keptAsAsked). The reasons stand in the order of the
 // selection's list, the files left out after it. One file selected alone keeps the answer the act has for it. A file that was
 // not there at the click is told of by every act, in the act's own words (gone, with %1 for the name), also one selected alone
-// and one whose store entry would have been as asked: nothing was done for it (continuation 11).
+// and one whose store entry would have been as asked: nothing was done for it.
 QList<FileChoiceList::Reason> FileChoiceList::answers(const Act &act, const QString &gone, const std::function<QString(const ActFile &)> &unchanged,
     const std::function<bool(const Picture::Options &)> &keptAsAsked) const
 {
@@ -311,7 +311,7 @@ bool FileChoiceList::pairWord(const QString &file) const { return m_pairFilesGiv
 bool FileChoiceList::shownAsPairForWriting(const QString &file, const Picture::Options &choice, QString *problem) const
 {
     problem->clear();
-    // one word for several files says that some are pairs, not which: the layer's own verdict of each (row 1316)
+    // one word for several files says that some are pairs, not which: the layer's own verdict of each
     if (m_pairFilesGiven || !m_pair || m_files.size() == 1) {
         return pairWord(file);
     }
@@ -341,8 +341,9 @@ bool FileChoiceList::corrects(const QString &file, QString *problem) const
     if (isVideo(file)) {
         return choice.swapEyes;
     }
-    // Not 3D, one eye or a swap alone: a correction of 3D content only where the file is a pair leaving the view aside (a
-    // swap kept for a picture says nothing of what it is, row 1316)
+    // Not 3D, one eye or a swap alone: a correction of 3D content only where the file is a pair leaving the view aside (a swap
+    // kept for a picture says nothing of what it
+    // is)
     return (choice.view != View::Stereo || choice.swapEyes) && pairLeavingViewAside(file, problem);
 }
 
@@ -373,7 +374,7 @@ void FileChoiceList::tell(const QList<Reason> &reasons)
         lines.append(reason.said);
     }
     // One act, one message, a line for each file: a program shows one message at a time (a message bar replaces its text),
-    // so a message per file would leave the last one alone to be read (row 1316). A list longer than a window has room for
+    // so a message per file would leave the last one alone to be read. A list longer than a window has room for
     // is shortened, and says how many it leaves out; one line is never left out for the line that would say so.
     constexpr qsizetype shown = 5;
     if (lines.size() > shown + 1) {
@@ -387,7 +388,7 @@ void FileChoiceList::tell(const QList<Reason> &reasons)
 FileChoiceList::ViewSizeQuestion FileChoiceList::viewSizeQuestion() const
 {
     ViewSizeQuestion question;
-    // the size of the views is a picture's question: a video's views are sized by its stream (row 747 changes no video)
+    // the size of the views is a picture's question: a video's views are sized by its stream
     if (m_files.isEmpty() || m_video) {
         return question;
     }
@@ -412,7 +413,7 @@ void FileChoiceList::knowViewSize() const
     }
     // The answer may need the file decoded (seconds for a large HEIF), so it stays for as long as the file and what is kept
     // for it are the same: a program that gives the menu its files again while it opens (Dolphin's own aboutToShow()
-    // handler runs after the menu's) does not have them decoded again (row 1316).
+    // handler runs after the menu's) does not have them decoded again.
     const ViewSizeQuestion question = viewSizeQuestion();
     if (question != m_viewSizeAsked) {
         m_viewSize = question.file.isEmpty() ? Picture::ViewSize::Unknown : Picture::fileViewSize(question.file);
@@ -440,7 +441,7 @@ void FileChoiceList::refresh()
             break;
         }
     }
-    // The swap corrects a pair, per file (row 1316): offered when a file of the list is shown as a pair (the program's
+    // The swap corrects a pair, per file: offered when a file of the list is shown as a pair (the program's
     // word for it) or keeps a swap to take back, never for one flat picture; its mark is the first such file's.
     m_swapEnabled = false;
     m_swapChecked = false;
@@ -545,8 +546,8 @@ void FileChoiceList::setSwapEyes(bool swap)
             act.asAsked.insert(file.path);
             continue;
         }
-        // a swap is written only into a file shown as a pair (row 1316: one in a list of several is no word for a flat
-        // picture beside it); a kept swap can always be taken back
+        // a swap is written only into a file shown as a pair (one in a list of several is no word for a flat picture beside
+        // it); a kept swap can always be taken back
         if (swap && choice.view == View::Mono) {
             act.reasons.append({file.path, QCoreApplication::translate("Stereo::FileChoiceMenu",
                 "The eyes of %1 were not swapped: it is set to \"Not 3D\". Choose in \"3D Input Format\" how its views are arranged, then swap them.").arg(nameForPerson(file.path))});
@@ -623,7 +624,7 @@ void FileChoiceList::save()
     const QSet<QString> keepers = m_keepers; // as the menu showed them
     Act act = startAct();
     for (const ActFile &file : std::as_const(act.files)) {
-        // every file that keeps a choice gets its answer, one file as several: written, or the reason it was not (row 1316);
+        // every file that keeps a choice gets its answer, one file as several: written, or the reason it was not;
         // one of several that keeps none gets its reason below
         if (!Picture::hasFileChoice(file.path)) {
             // one that kept a choice when the save was offered is told of too: no click without an answer

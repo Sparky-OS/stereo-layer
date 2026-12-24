@@ -22,7 +22,7 @@ struct FileChoiceMenu::Private {
     QAction *halfViews = nullptr;
     QAction *fullViews = nullptr;
     // between aboutToShow() and aboutToHide(): what may need the file decoded (the size of the views) is found
-    // then, never at a change of the files (row 1316: a file manager sets them at every change of the selection)
+    // then, never at a change of the files (a file manager sets them at every change of the selection)
     bool showing = false;
     void showLazy()
     {
@@ -69,7 +69,7 @@ FileChoiceMenu::FileChoiceMenu(QWidget *parent)
             d->list->choose(index);
         });
     }
-    // the size of the views, below the packings it is the size of (row 747); shown only where it is a question
+    // the size of the views, below the packings it is the size of; shown only where it is a question
     auto *sizes = new QActionGroup(this);
     d->halfViews = new QAction(FileChoiceList::halfViewsText(), this);
     d->fullViews = new QAction(FileChoiceList::fullViewsText(), this);

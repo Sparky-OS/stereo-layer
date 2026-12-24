@@ -204,7 +204,7 @@ qint64 pictureDataOffset(QIODevice &file)
 // The bytes a file's marks are read from (hasJpsDescriptor(), hasStereoMpfIndex(), pngStereoChunk(), the panorama's XMP,
 // an SVG's root): a JPEG's marker segments up to its first scan, all of them however long (every JPEG mark is a marker
 // segment: JPS's APP3, MPO's APP2, XMP's APP1); a PNG's chunks up to its picture data, all of them, and its first MiB
-// (a text chunk may follow the picture data); another format's first MiB. Row 1316: a mark is never looked for in a fixed
+// (a text chunk may follow the picture data); another format's first MiB. A mark is never looked for in a fixed
 // number of bytes. The device's position is kept.
 QByteArray markHeader(QFile &file)
 {
@@ -244,13 +244,13 @@ struct Decision {
     Picture::AnaglyphColorPair anaglyph = Picture::AnaglyphColorPair::None;
     // Only the pixels can tell: anaglyph detection first, then the shape unless a panorama mark vetoes it.
     bool pixels = false;
-    // The halves are asked (row 1311) only of a file nothing speaks for: never of a file the person keeps one eye of (chosen
+    // The halves are asked only of a file nothing speaks for: never of a file the person keeps one eye of (chosen
     // by someone who sees a pair), nor of a .pns, which its name says is a pair. Those are decided by the colours and the
-    // shape alone, as before the halves were asked. A kept swap of the eyes is no word about it (row 1316).
+    // shape alone, as before the halves were asked. A kept swap of the eyes is no word about it.
     bool halves = false;
     bool panorama = false;
     // The file says nothing of itself: no mark, no format that is one (JPS, MPO, the .pns name), no second picture. A
-    // packing the person gives such a file has no size (row 747).
+    // packing the person gives such a file has no size.
     bool unmarked = false;
 };
 
@@ -321,10 +321,10 @@ Decision decide(const QString &fileMetadata, const QByteArray &format, const QBy
 // A stereo photograph is two pictures next to each other: from two squares (2:1) to two 16:9 pictures (32:9, 3.56:1),
 // with a little margin. A wider picture is a panorama, and a tall one a portrait or a phone screenshot: the shape never
 // says top and bottom. Inside that band, a picture without a mark is a side-by-side pair: the last safety net for files that
-// say nothing (Daniel, 2026-10-13). One question of the pixels follows it (row 1311): are the halves certainly two
+// say nothing. One question of the pixels follows it: are the halves certainly two
 // different pictures (twoPictures())? Only then is the picture flat; halves that match, and halves with too little to
 // compare, stay a pair, because a pair with a shallow or no depth has halves a comparison cannot tell from two unrelated
-// ones (ORDER 504: asked the other way round, "is it positively a pair?", it left real pairs flat). Picture::pairByContent()
+// ones (asked the other way round, "is it positively a pair?", it left real pairs flat). Picture::pairByContent()
 // stays for a program that wants that older comparison itself.
 bool pairByShape(const QSize &size) { return stereo_policy_picture_pair_by_shape(size.width(), size.height()) == 1; }
 
@@ -393,20 +393,20 @@ constexpr int pairSampleWidth = 384;
 
 Picture unpackWithDepth(const QImage &image, Picture::Layout layout, Picture::EyeOrder order, const Picture::DepthOptions &depthOptions);
 
-// What the loader knows of the file besides its pixels (row 747): the size of the views the person keeps for it
+// What the loader knows of the file besides its pixels: the size of the views the person keeps for it
 // (stereo_policy_file_views()), and the frame's own size where the picture was decoded smaller (a thumbnail).
 struct FileFacts {
     int views = STEREO_POLICY_VIEWS_GUESSED;
     QSize frame;
     // the person keeps one eye of the file shown: someone who chose it saw a pair. A kept swap of the eyes says nothing of
-    // what the file is (row 1316): its packing is decided as with no choice, and then the eyes are swapped
+    // what the file is: its packing is decided as with no choice, and then the eyes are swapped
     bool kept = false;
     // why the whole picture could not be decoded (Qt's allocation limit, a damaged file), empty when it could; the picture
     // at hand is then a second, scaled decode (secondReadSize()) and frame is the file's own size
     QString notWhole;
 };
 
-// The size of the second read of an unmarked picture that could not be decoded whole (row 1316): a decode the format's
+// The size of the second read of an unmarked picture that could not be decoded whole: a decode the format's
 // handler scales (QImageIOHandler::ScaledSize, JPEG's), as wide as fit asks and at least as wide as the halves' sample
 // (STEREO_POLICY_TWO_PICTURES_VIEW pixels per half), never wider than the picture, its height in proportion. Its halves
 // are compared as a whole decode's are, from that sample.
@@ -423,7 +423,7 @@ QSize secondReadSize(const QSize &size, const QSize &fit)
 // takes it (PNG third edition 13.2: "An unexpected value in an ancillary chunk can be handled by ignoring the whole chunk
 // as though it were an unknown chunk type"; measured: Qt gives no Stereo3DLayout text for mode 7, an empty chunk or a
 // wrong CRC), so this walk and load() never disagree about a file. The edition's Qt reader gives a valid one as the text
-// Stereo3DLayout wherever it stands before IDAT, so with it this walk decides nothing (row 1316).
+// Stereo3DLayout wherever it stands before IDAT, so with it this walk decides nothing.
 bool pngStereoChunk(const QByteArray &header)
 {
     if (!header.startsWith(QByteArray("\x89PNG\r\n\x1a\n", 8))) {
@@ -715,7 +715,7 @@ void Picture::dropThumbnails(const QString &path)
 namespace
 {
 // Why a file gave no picture: log for the category a person's log shows by default, with the whole path, and person, in
-// their language, to a caller that asks; a menu shows it after the file's name, so it holds neither name nor path (row 1316).
+// their language, to a caller that asks; a menu shows it after the file's name, so it holds neither name nor path.
 struct Problem {
     QString log;
     QString person;
@@ -741,7 +741,7 @@ Problem notOpened(const QFile &file)
 // What a picture's file says of itself without a decode: its size as shown, and what its reader counts a decode at against
 // the allocation limit, in bits a pixel, the least and the most. Unsettled: the most is stated by nobody (Qt, the format or
 // the file's own boxes), so that a picture that fits at the least may be too large all the same. A count that was measured is
-// no most: other files of the format count more (row 1316, continuation 12; stereo-pictures, unmarked-wide-pictures.md).
+// no most: other files of the format count more (stereo-pictures, unmarked-wide-pictures.md).
 struct Extent {
     QSize size;
     int least = 32;
@@ -751,7 +751,7 @@ struct Extent {
 
 // Whether a file goes on as an XBM does after its two size definitions, the lines Qt's reader takes for them: comments and more
 // definitions (a hot spot), then an array whose first value is hexadecimal, which is what that reader looks for next. It says a size
-// after the two lines alone, and so of a C header that begins with any two numbers (row 1374)
+// after the two lines alone, and so of a C header that begins with any two numbers
 bool goesOnAsXbm(QFile &file)
 {
     static const QRegularExpression picture(
@@ -765,7 +765,7 @@ bool goesOnAsXbm(QFile &file)
 Extent extentOf(const QString &path, const QByteArray &knownFormat)
 {
     // The size and the depth come from the header, read anew: after a read that failed, a format's reader may have neither
-    // left (Qt's PNG reader, row 1316)
+    // left (Qt's PNG reader)
     const QByteArray format = knownFormat.isEmpty() ? QImageReader(path).format() : knownFormat;
     QImageReader header(path, format.isEmpty() ? QFileInfo(path).suffix().toLatin1().toLower() : format);
     QFile file(path);
@@ -981,7 +981,7 @@ Picture loadWith(const QString &path, const Picture::Options &options, bool over
     const QByteArray format = extension == "jps" || extension == "mpo" || extension == "pns" ? extension : detectedFormat;
     // A JPEG XL reader keeps the orientation for the caller (KImageFormats' jxl.cpp): a marked one gives its views from
     // the picture as presented (ISO/IEC 18181-1:2024 D.3.2). An unmarked picture of any format is judged as it is shown,
-    // after the file's own orientation (row 1318): decoded as stored and turned by it (turnedAsShown()), so a mark a
+    // after the file's own orientation: decoded as stored and turned by it (turnedAsShown()), so a mark a
     // reader gives only with the picture is read first and a marked file is read as before. A HEIF's reader keeps
     // the orientation for the caller too; an AVIF's hands over the picture already turned (no transformation left to apply).
     if (detectedFormat == "jxl") {
@@ -994,7 +994,7 @@ Picture loadWith(const QString &path, const Picture::Options &options, bool over
     const int imageCount = reader.imageCount();
     QImage image = reader.read();
     if (image.isNull()) {
-        // Not decoded whole (Qt's allocation limit, a damaged file): no picture, as before row 1316, and the person's
+        // Not decoded whole (Qt's allocation limit, a damaged file): no picture, as in earlier versions, and the person's
         // program is told why (a reduced decode handed over as the picture would be a silent substitute; loadPair(),
         // which is asked for a small picture, reads one).
         sayProblem(notDecoded(path, reader), problem);
@@ -1098,7 +1098,7 @@ Picture loadPairWith(const QString &path, const QSize &bound, const Picture::Opt
     QString metadata = reader.text(QStringLiteral("Stereo3DLayout"));
     const QByteArray format = extension == "jps" || extension == "mpo" || extension == "pns" ? extension : reader.format();
     // a marked JPEG XL gives its views from the picture as presented; an unmarked picture of any format is judged as it is
-    // shown, after the file's own orientation, as load() and Gwenview judge it (row 1318): its shape as shown, and the
+    // shown, after the file's own orientation, as load() and Gwenview judge it: its shape as shown, and the
     // picture decoded as stored and turned (turnedAsShown())
     if (format == "jxl") {
         if (metadata.isEmpty()) {
@@ -1121,7 +1121,7 @@ Picture loadPairWith(const QString &path, const QSize &bound, const Picture::Opt
     // checkerboard and quincunx views are taken from the picture's own pixels, so those are decoded at their size, and so is
     // an unmarked picture in the shape of a pair: its halves are compared from the sample the viewer makes of the whole
     // decode (twoPicturesSample()), and a smaller decode (JPEG's scaled decoding) would make another sample, whose verdict
-    // could differ from the viewer's (row 1311).
+    // could differ from the viewer's.
     const QSize limit = bound * 2;
     const bool ownSize = decision.packing == Layout::Rows || decision.packing == Layout::Columns || decision.packing == Layout::Checkerboard
         || decision.packing == Layout::SideBySideQuincunx || decision.halves;
@@ -1139,7 +1139,7 @@ Picture loadPairWith(const QString &path, const QSize &bound, const Picture::Opt
     if (image.isNull() && decision.halves) {
         // The whole picture could not be decoded for its halves (Qt's allocation limit, a damaged file): it is read again,
         // scaled by the format's handler where it can be (secondReadSize(): as large as the thumbnail needs, its halves at
-        // least as wide as the halves' sample), and the halves are compared from that, as load() does (row 1316); a
+        // least as wide as the halves' sample), and the halves are compared from that, as load() does; a
         // second decode with narrower halves leaves the shape to decide, and the log says which and why.
         facts.notWhole = reader.errorString();
         file.seek(0);
@@ -1191,8 +1191,9 @@ Picture loadPairWith(const QString &path, const QSize &bound, const Picture::Opt
     if (!result.isStereo()) {
         return {};
     }
-    // A thumbnail is a picture made smaller: each view is scaled once to the shape it is shown at (a half size view
-    // wider or taller than its samples, row 747), and is then shown as it is.
+    // A thumbnail is a picture made smaller: each view is scaled once to the shape it is shown at (a half size view wider
+    // or taller than its
+    // samples), and is then shown as it is.
     const QSize view = result.oneViewSize();
     const QSize eye = view.scaled(QSize(bound.width() / 2, bound.height()), Qt::KeepAspectRatio);
     if (view != result.left.size() || result.left.width() > eye.width() || result.left.height() > eye.height()
@@ -1241,13 +1242,13 @@ Picture fromImagesComparing(const QImage &input, const QImage &second, const QSt
     }
     Decision decision = decide(metadata, format, header, !second.isNull(), options, overMark, facts.kept);
     // A picture that could not be decoded whole is judged on the file's own shape, and its halves are compared from the
-    // second decode when each half of it is as wide as the halves' sample (row 1316).
+    // second decode when each half of it is as wide as the halves' sample.
     const bool secondDecode = !facts.notWhole.isEmpty();
     const QSize own = secondDecode && facts.frame.isValid() ? facts.frame : image.size();
     const bool halvesSampled = !secondDecode || image.width() / 2 >= STEREO_POLICY_TWO_PICTURES_VIEW;
     if (decision.pixels && (!decision.halves || !halvesSampled)) {
         // The halves not asked (one eye kept, the .pns name) or not comparable (no whole decode, and a second one with
-        // narrower halves): the colours, then the shape, as before row 1311.
+        // narrower halves): the colours, then the shape, as in earlier versions.
         const bool shape = !decision.panorama && pairByShape(own);
         decision.anaglyph = Picture::detectAnaglyph(image);
         if (decision.anaglyph != AnaglyphColorPair::None) {
@@ -1261,8 +1262,8 @@ Picture fromImagesComparing(const QImage &input, const QImage &second, const QSt
                                              : QStringLiteral("pair by shape: the halves were not compared (the whole picture could not be decoded: %1)").arg(facts.notWhole);
         logNotAsked(own, decision.panorama, shape, decision.anaglyph, why);
     } else if (decision.pixels) {
-        // The shape, then the halves (twoPictures(), row 1311): halves that match are views of one scene, a pair, and the
-        // colour test does not overrule them (row 1314: real pairs were taken for red-cyan pictures). Where the halves are
+        // The shape, then the halves (twoPictures()): halves that match are views of one scene, a pair, and the
+        // colour test does not overrule them (real pairs were taken for red-cyan pictures). Where the halves are
         // two pictures, or too little to compare, or the shape is not a pair's, the colour test runs first, as before.
         const bool shape = !decision.panorama && pairByShape(own);
         const TwoPictures halves = shape ? twoPictures(image) : TwoPictures();
@@ -1324,7 +1325,7 @@ Picture fromImagesComparing(const QImage &input, const QImage &second, const QSt
     } else {
         result = unpackWithDepth(image, packing, order, depthOptions);
     }
-    // A packing the person gave a picture without a mark is a packing without a size (row 747): its views are half when
+    // A packing the person gave a picture without a mark is a packing without a size: its views are half when
     // the frame has a single picture's shape, the guess of a mark without a size (stereo_policy_video_views_by_shape(),
     // 5:4 to 12:5), unless the person keeps the other size for the file. A half size view keeps its samples; it carries
     // the size it is shown at, twice its width or height, for whoever shows it (Picture::oneViewSize(), cropEyes()).
@@ -1375,7 +1376,7 @@ Picture Picture::fromReader(const QString &path, QImageReader &reader, const QIm
     FileFacts facts;
     const Options options = withFileChoice(path, fileOptions, &overMark, &facts);
     // the marks from all of the file's header, where the viewer read a part of it, and a JPEG XL's from all its boxes, as
-    // load() reads them (row 1316: a box may come after the codestream)
+    // load() reads them (a box may come after the codestream)
     const QString mark = metadata.isEmpty() && format == "jxl" ? jxlFileLayout(path, presentedSize(reader)) : metadata;
     return readerPicture(reader, primary, mark, format, completedHeader(header, path), options, output, overMark, facts);
 }
@@ -1397,7 +1398,7 @@ Picture readerPicture(QImageReader &reader, const QImage &primary, const QString
 {
     QImage first = primary;
     QImage second;
-    // An unmarked picture is judged as it is shown (row 1318): a viewer's reader that kept the stored orientation (Qt's
+    // An unmarked picture is judged as it is shown: a viewer's reader that kept the stored orientation (Qt's
     // default) hands over the picture as stored, which is turned here by the file's own orientation, as load() turns it.
     const bool multiView = hasSecondImage(reader.imageCount(), format, metadata);
     if (!reader.autoTransform() && metadata.isEmpty() && format != "jps" && format != "mpo" && format != "pns" && !multiView
@@ -1726,7 +1727,7 @@ Picture::ViewSize viewSizeFor(const QString &path, const Picture::Options &optio
     if (!file.open(QIODevice::ReadOnly)) {
         return Picture::ViewSize::Unknown;
     }
-    // the file as load() reads it: its reader, its mark, its format and its frame as shown (row 1318)
+    // the file as load() reads it: its reader, its mark, its format and its frame as shown
     const QByteArray header = markHeader(file);
     const QByteArray extension = QFileInfo(path).suffix().toLatin1().toLower();
     QImageReader reader(&file,
@@ -1776,7 +1777,7 @@ bool Picture::unmarkedInPairShape(const QString &path)
     if (!file.open(QIODevice::ReadOnly)) {
         return false;
     }
-    // the size as shown first (after the file's own orientation, row 1318), which settles most pictures (a photograph's
+    // the size as shown first (after the file's own orientation), which settles most pictures (a photograph's
     // shape is no pair's) before anything else is read; a HEIF's from its boxes, since its reader decodes to say it
     const QByteArray extension = QFileInfo(path).suffix().toLatin1().toLower();
     if (const QSize boxed = heifShownSize(file); boxed.isValid()) {

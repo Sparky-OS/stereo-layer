@@ -10,7 +10,7 @@
 
 namespace Stereo
 {
-// A film that has a picture and no audio track says so (ORDER 579). The layer holds the one sentence, in the ten languages
+// A film that has a picture and no audio track says so. The layer holds the one sentence, in the ten languages
 // of the edition, and the one rule for when it is said; each player keeps knowing its file's tracks the way its own engine
 // does (Qt Multimedia's hasAudio, mpv's track-list, FFmpeg's streams) and shows the sentence in its own way of telling
 // things, beside its volume control and once when the film opens. The volume control itself is never disabled or hidden.

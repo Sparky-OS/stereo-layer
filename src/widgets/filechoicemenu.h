@@ -12,7 +12,7 @@ namespace Stereo
 // The person's corrections of the input of one media file, as a menu any program shows for a file it shows in 3D,
 // declared or not (a declaration can be wrong): the input packing chosen by hand, every packing a still can hold in
 // either order, "Not 3D", "Half size views" and "Full size views" for a picture without a mark given side by side or top
-// and bottom (Picture::fileViewSize(), row 747), and "Swap left and right eyes". The choice is kept per file in the shared store
+// and bottom (Picture::fileViewSize()), and "Swap left and right eyes". The choice is kept per file in the shared store
 // (Picture::setFileChoice()), never in the file, and applies at once to every program built on the layer. "Save the
 // correction into the file" writes the file only because the person chose it, through the shared save
 // (Picture::saveFileChoice()); the per-file choice is then unmarked again. It holds no output format: the screen's
@@ -56,9 +56,9 @@ public:
     // Whether the program shows the files as pairs now. A viewer that offers the list for any picture it shows (an
     // unmarked picture gets its packing by hand there) says false for one it shows flat: the swap is a correction of a
     // pair and is then not offered, unless the file already has one to take back. True by default. The save is offered for
-    // every file that keeps a choice, and answers when it is chosen: written, or failed() with the reason (row 1316).
+    // every file that keeps a choice, and answers when it is chosen: written, or failed() with the reason.
     void setShownAsPair(bool pair);
-    // The program's word per file (row 1316), for a menu that acts on several files: which of them it shows as pairs now
+    // The program's word per file, for a menu that acts on several files: which of them it shows as pairs now
     // (each a path of setFiles()); a file not named is shown flat. The swap is offered when one of them is shown
     // as a pair or keeps a swap to take back, and goes only into those: a flat picture selected beside a pair is never
     // given a swap. setShownAsPair() returns to one word for the list.
@@ -67,7 +67,7 @@ public:
     // setContent(), setFiles() and setFilesShownAsPair() in one: the per-file store is read once, not three times. For a
     // program that fills the menu for many files, best when the menu is about to be shown.
     void setFiles(const QStringList &paths, Content content, const QStringList &shownAsPair);
-    // The same for pictures and videos selected together (row 1316). content is the kind of the first file and decides the
+    // The same for pictures and videos selected together. content is the kind of the first file and decides the
     // list; otherKind names the files among paths that are of the other kind, so that each act treats a file as what it is: a
     // packing only a video has is not given to a picture, a correction is not saved into a video, and failed() names that file
     // with the reason. leftOut are the further pictures and videos of the selection the program shows flat and offers no
@@ -86,7 +86,7 @@ Q_SIGNALS:
     void changed(const QStringList &paths);
     // Choices could not be kept, or saves were refused: once for each act of the person, after changed(). message says which
     // file, why and what was kept, a line ('\n') for each file, so a program shows it in a place that keeps line breaks and
-    // that one message fills at a time. More than six files are shortened to five and the number of the rest (row 1316). A file
+    // that one message fills at a time. More than six files are shortened to five and the number of the rest. A file
     // is named so that any label shows it: a long name shortened in the middle, no line break in it, and nothing a label takes
     // for a tag; the log category org.sparky.stereo.picture has each file's path and reason whole.
     void failed(const QString &message);
