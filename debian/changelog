@@ -2,7 +2,7 @@ stereo-layer (1.26.11-1) unstable; urgency=medium
 
   * The 26 sentences that 1.26.1 to 1.26.10, never released, added to the
     per-file menu, the save and the reason a picture is not read are in the
-    nine languages beside English, one of them with number forms (row 1373).
+    nine languages beside English, one of them with number forms.
     They were entered with tools/enter-translations.py, which refuses a text
     whose sum, English or placeholders are not the reviewed ones,
     and number forms where the catalogue's header has no rule for them; the
@@ -11,8 +11,8 @@ stereo-layer (1.26.11-1) unstable; urgency=medium
   * A file that only begins like an XBM, with two definitions of numbers (a
     C header), is no longer told as a picture too large, by those numbers as
     its size: 1.26.10, never released, did so. An XBM's size is taken where
-    its array of hexadecimal values follows, also by the ending .xbm
-    (row 1374).
+    its array of hexadecimal values follows, also by the ending
+    .xbm.
   * A picture whose reader says a size and no pixel format, where that reader
     says both of its pictures (a PSD in bitmap mode with 8 bits a channel), is
     told as damaged; it was told as damaged or too large.
@@ -23,7 +23,7 @@ stereo-layer (1.26.10-1) unstable; urgency=medium
 
   * A picture that cannot be read is told by the size its reader takes, not
     by the one it says, in five kinds of file that 1.26.9, never released,
-    told wrongly (row 1366):
+    told wrongly:
     - an animated WebP over the allocation limit, whose reader says no size,
       was called damaged: its canvas is read from the file's VP8X chunk, and
       one cut in that chunk may be either;
@@ -48,14 +48,14 @@ stereo-layer (1.26.9-1) unstable; urgency=medium
   * A picture with transparency is compared as it shows over black and over
     white, and is flat when its halves are two pictures over either: over
     black alone a black drawing on a transparent background had no edge
-    left and stayed a pair, as mid tones do over mid grey (row 1316).
+    left and stayed a pair, as mid tones do over mid grey.
   * An unmarked picture turned by its file's own orientation (EXIF 2 to 8 in
     a JPEG, JPEG XL's and HEIF's own; an AVIF's reader applies it) is judged
     as it is shown, on every route (load(), loadPair(), the size of the
     views, unmarkedInPairShape() and a viewer's reader through
     fromReader()): its shape, its halves and the eyes of a pair come from
-    the picture as shown, and a flat one is handed over turned as shown
-    (row 1318). A marked file is read as before.
+    the picture as shown, and a flat one is handed over turned as
+    shown. A marked file is read as before.
   * New: Picture::appliedOrientation(), the orientation load() applied to
     the picture it handed over, for a program that turns pictures itself.
     Breaks kphotoalbum older than 6.2.0-1+stereo3d6: +stereo3d4 turned such
@@ -75,43 +75,43 @@ stereo-layer (1.26.9-1) unstable; urgency=medium
     alone, so opening the menu opens no file for it; the size of the views of
     a kept packing is asked of a file once for as long as the file and its
     choice stay the same, also when a program gives the menu its files again
-    while it opens, as Dolphin does. In Qt Widgets and in QML (row 1316).
+    while it opens, as Dolphin does. In Qt Widgets and in QML.
   * The per-file menu gives one message for each act of the person, with a
     line for each file that was not changed, in place of one failed() per
     file: a program's message bar holds one message, so of several refused
     files only the last was read. More than six are shortened to five and
     the number of the rest. A file whose choice another program cleared
-    while the menu stood open is named too (row 1316).
+    while the menu stood open is named too.
   * The message stands any file name: a long name is shortened in the
     middle, since a message bar cannot break inside a word and grew the
     window past the screen; a name with markup or a line break is shown on
     its one line as plain text. The log has each path and reason whole. A
     file whose name holds a line break is told that nothing can be kept for
-    it, and to rename it (row 1316).
+    it, and to rename it.
   * One file selected by two names, a picture and a link to it, is asked and
     told of once in one act: a save wrote it by the one name and then said
-    of the other that another program had saved it (row 1316).
+    of the other that another program had saved it.
   * A save that wrote the file and could not remove the choice kept for it
     says so, and what to do: until it is removed the picture is shown with
-    both (row 1316).
+    both.
   * Every act of the per-file menu answers for every selected file, the
     packing, "Not 3D", the swap, the size of the views and the save alike:
     with several files selected, each one gets the act or is named with its
     reason in the one message. A flat picture beside a pair at the swap or
     the save, a picture with nothing to save, and (except when a packing was
     chosen) the files a program shows flat and leaves out of the menu's list
-    were passed over without a word. What is as the person asked for it already needs no word
-    (row 1316).
+    were passed over without a word. What is as the person asked for it already needs no
+    word.
   * A swap on a file set to "Not 3D", and a size of the views chosen for a
     file that has none, or that is gone, are answered in place of doing
-    nothing in silence (row 1316).
+    nothing in silence.
   * New: a FileChoiceMenu::setFiles() for pictures and videos selected
     together, which names the files of the other kind and those the program
-    has no list for: each is treated as what it is or named with the reason
-    (row 1316).
+    has no list for: each is treated as what it is or named with the
+    reason.
   * A file the person made read-only is refused by the save with that
     reason, untouched, its choice kept, also where its folder would let it
-    be replaced: the save renames a new file over it (row 1316).
+    be replaced: the save renames a new file over it.
   * The reasons a person reads name no path and are translatable, those of
     a picture that cannot be opened or read included; a picture over the
     program's allocation limit is told by its size, when it is opened and at
@@ -133,15 +133,15 @@ stereo-layer (1.26.9-1) unstable; urgency=medium
     chosen is named with that reason by every act, also when it was selected
     alone or was left out of the menu's list; the packing, "Not 3D",
     "Automatic" and the swap kept a choice for it and called it changed, or
-    said it is shown flat (row 1316).
+    said it is shown flat.
   * A choice the store does not take says why, not where
     the store is. The refusals of a picture stored turned, of
     another format, of a picture not shown in 3D and of a link say what to
-    do; a video has its own sentence (row 1316).
+    do; a video has its own sentence.
   * A swap kept alone does not say what a file is: its packing is decided as
     without a choice (halves, colours), and then its eyes are swapped. Real
     pairs taken for red-cyan by their colours stay pairs with a swap kept,
-    and a flat picture is no longer cut in two by one (row 1316).
+    and a flat picture is no longer cut in two by one.
   * A picture a thumbnail asks for that cannot be decoded whole (Qt's
     allocation limit) is read again scaled where its format's reader can
     scale (JPEG), and its halves are compared from that when each is at
@@ -155,7 +155,7 @@ stereo-layer (1.26.9-1) unstable; urgency=medium
   * A mark is read from all of a JPEG's marker segments before its first
     scan and all of a PNG's chunks before its picture data, wherever it
     stands, not from the first MiB only: a JPS descriptor after large
-    segments is a mark (row 1316).
+    segments is a mark.
   * New: Picture::unmarkedInPairShape(), the files whose pair or flat
     verdict the halves decide, for a file manager to offer them the
     per-file input menu whether it shows them flat or as a pair. It reads
@@ -169,7 +169,7 @@ stereo-layer (1.26.9-1) unstable; urgency=medium
     A file the menu cannot judge (a video among several files, a picture
     that cannot be read) is named with the reason, never left out in
     silence. Setting the menu's files decodes nothing: the size of the views
-    is found when the menu is about to be shown (row 1316).
+    is found when the menu is about to be shown.
   * debian/copyright: one stand-alone paragraph per licence (GPL-2+ and
     CC0-1.0 included), the full legal code of CC-BY-2.0, and a stanza for
     the correction tests' fifteen samples (CC0-1.0).
@@ -195,7 +195,7 @@ stereo-layer (1.26.0-1) unstable; urgency=medium
   * An unmarked picture in the shape of a pair (2:1 to 3.6:1) with no
     per-file choice is shown flat when its two halves are certainly two
     different pictures: a flat drawing, a banner, a strip, a chart or a
-    screenshot of that shape is no longer cut in two (row 1311). Every
+    screenshot of that shape is no longer cut in two. Every
     doubt stays a pair: halves that match, and halves with too little to
     compare (a textureless pair, a nearly empty picture, a file manager's
     icon grid). A marked file and a file with a choice are never tested:
@@ -212,12 +212,12 @@ stereo-layer (1.26.0-1) unstable; urgency=medium
     every route, and decodes such a picture at its own size for a
     thumbnail too, so a thumbnail and the viewer get one verdict.
   * A picture whose halves match is a side-by-side pair and is no longer
-    taken for a red-cyan picture by its colours (row 1314); where the
+    taken for a red-cyan picture by its colours; where the
     halves are two pictures or too little to compare, the colour test runs
     first, as before.
   * Each decision is told in the log category org.sparky.stereo.picture,
     with its verdict in words, its figure and the counts behind it.
-  * The layer's tests carry the samples of row 1311's sets with their
+  * The layer's tests carry the samples of the sets with their
     verdicts and figures (autotests/twopictures), each with its licence
     (debian/copyright and a REUSE sidecar); a transparent pixel is taken
     as it shows over black, scaled or not.
@@ -229,7 +229,7 @@ stereo-layer (1.25.0-1) unstable; urgency=medium
   * A picture without a mark that the person gives "Side by side" or "Top and
     bottom" in "3D Input Format" (a 3D television's or a game's capture,
     1920x1080 with each eye squeezed to 960x1080) is shown with each view at
-    its right shape (row 747). Such a packing has no size, as a mark without
+    its right shape. Such a packing has no size, as a mark without
     one has (MP4's st3d), so the views are half size when the frame has a
     single picture's shape, 5:4 to 12:5, the layer's guess for a mark without
     a size (stereo_policy_video_views_by_shape()), and full size otherwise.
@@ -261,8 +261,9 @@ stereo-layer (1.25.0-1) unstable; urgency=medium
 stereo-layer (1.24.1-1) unstable; urgency=medium
 
   * Picture::saveCorrection() and saveFileChoice() save a correction into a
-    PNG as its sTER chunk (Extensions to the PNG 1.2 Specification, version
-    1.4.0, section 3.6; ORDER 746): mode 1 for the left eye's picture on the
+    PNG as its sTER chunk (Extensions to the PNG 1.2 Specification, version 1.4.0,
+    section
+    3.6): mode 1 for the left eye's picture on the
     left, mode 0 for the right eye's, one chunk right after IHDR, every other
     chunk and byte kept, read back and shown through the picture loader
     before the file is replaced, the stored choice cleared, as for JPEG. The
@@ -282,8 +283,8 @@ stereo-layer (1.24.1-1) unstable; urgency=medium
 
 stereo-layer (1.24.0-1) unstable; urgency=medium
 
-  * libstereo-policy: depth layers (queue row 148, Daniel's design of
-    2026-10-15), the model GIMP and Krita share, in stereo-depth.h: a depth
+  * libstereo-policy: depth
+    layers, the model GIMP and Krita share, in stereo-depth.h: a depth
     value as text with three decimals in the C locale whatever the program's
     locale (stereo_depth_parse, stereo_depth_format, stereo_depth_round),
     each eye's move by half the value, positive behind the screen
@@ -299,8 +300,8 @@ stereo-layer (1.23.4-1) unstable; urgency=medium
 
   * StereoPicture: a clip that holds the whole item takes nothing from the
     picture and no longer keeps it flat; a Kirigami page and its ColumnView
-    both clip, so every picture in a Kirigami page was shown as one view
-    (ORDER 63). A clip that cuts the item, a rotation, a scale or an opacity
+    both clip, so every picture in a Kirigami page was shown as one
+    view. A clip that cuts the item, a rotation, a scale or an opacity
     still draws it flat, and so does a window with no alpha channel; the log
     now says which item and why, once for each reason, where before nothing
     was said. PictureItem::flatReason() gives the item's reason.
@@ -321,14 +322,14 @@ stereo-layer (1.23.2-1) unstable; urgency=medium
     "Enable 3D" turned off, then on) is declared again. The declaration
     library is set up once per display and kept for the application's
     lifetime; the area set it up again each time and was refused with
-    "Device or resource busy", so the pair never came back (ORDER 742).
+    "Device or resource busy", so the pair never came back.
 
  -- Daniel Ramos (Capitain Jack) <Capitain_Jack@yahoo.com>  Fri, 20 Nov 2026 20:58:04 +0000
 
 stereo-layer (1.23.1-1) unstable; urgency=medium
 
-  * libstereo-gtk1: every packing of the input list for GTK 4 programs (ORDER
-    742). A picture and its depth map in one frame (side by side, top and
+  * libstereo-gtk1: every packing of the input list for GTK 4
+    programs. A picture and its depth map in one frame (side by side, top and
     bottom, four rows with graphics, four quarters with the background) are
     drawn by libstereo-dibr as Picture::fromDepth() draws them, at the
     library's one default; stereo_gtk_unpack_pair() gives the eyes of two
@@ -343,7 +344,7 @@ stereo-layer (1.23.1-1) unstable; urgency=medium
 stereo-layer (1.23.0-1) unstable; urgency=medium
 
   * libstereo-gtk1 and libstereo-gtk-dev: the stereo layer for GTK 4
-    programs (ORDER 742, Stereo HandBrake's preview). The input formats menu
+    programs (Stereo HandBrake's preview). The input formats menu
     on the shared per-file store with "Enable 3D" and "Display Settings…",
     the views of one packed picture (stereo_gtk_unpack, the Qt layer's rule),
     a view's display aspect, and a media area: a declared full side-by-side
@@ -356,7 +357,7 @@ stereo-layer (1.23.0-1) unstable; urgency=medium
 stereo-layer (1.22.0-1) unstable; urgency=medium
 
   * Explicit per-item artworkDepthMultiple for the edition's own loading
-    screen artwork (ORDER 672). Ordinary depth remains bounded; the authored
+    screen artwork. Ordinary depth remains bounded; the authored
     multiple is applied before device-pixel rounding and defaults to 1.
     Preserve the original C++ helper and exported class layout, add the QML
     property and C++ overload, and install the public StereoDepth header.
@@ -365,7 +366,7 @@ stereo-layer (1.22.0-1) unstable; urgency=medium
 
 stereo-layer (1.21.1-1) unstable; urgency=medium
 
-  * The shape of an eye from a Matroska pair (ORDER 577): a side by side or
+  * The shape of an eye from a Matroska pair: a side by side or
     top and bottom track's DisplayWidth and DisplayHeight are one plane's size
     (RFC 9559 section 18.10) only when a view of the whole frame could not be a
     whole picture, narrower than 4:3 side by side, 8:3 or wider stacked; any
@@ -384,7 +385,7 @@ stereo-layer (1.21.0-1) unstable; urgency=medium
   * NoSound, the one sentence "This film has no sound." of the players of the edition,
     in the ten languages of the edition (en, de, es, fr, ja, ko, pl, pt_BR, zh_CN, zh_TW),
     and the one rule of when it is said: the film is loaded, has a picture and has no
-    audio track (ORDER 579). Each player keeps knowing its file's tracks the way its own
+    audio track. Each player keeps knowing its file's tracks the way its own
     engine does and shows the sentence in its own way of telling, beside its volume
     control, which stays usable. C++ Stereo::NoSound::sentence() and applies(), QML
     singleton org.sparky.stereo NoSound with text and saysFor().
@@ -398,7 +399,7 @@ stereo-layer (1.20.0-1) unstable; urgency=medium
     words, a fraction of the person's limits (1 the popped limit, -1 the sunk
     limit, 0 the screen; StereoDepth.Popped, Screen, Sunk), so a window that
     is not styled by Stereo Union, a layer-shell window such as the desktop's
-    loading screen, shows depth the way Stereo Union's windows do (ORDER 571).
+    loading screen, shows depth the way Stereo Union's windows do.
     The window's surface is followed through the declaration library on the
     layer's own queue: while Stereo KWin says it is awake and its output's
     limits are not both zero, the window's _q_stereo_depth is set and each
@@ -417,8 +418,8 @@ stereo-layer (1.19.2-1) unstable; urgency=medium
 
   * "Enable 3D", a program's own switch for everything it shows, as one entry
     of the layer with one wording in both faces: Stereo::Enable3DAction for a
-    widgets program and Enable3DAction in org.sparky.stereo for a QML program
-    (ORDER 551c). It is the first of a program's 3D options in the edition's
+    widgets program and Enable3DAction in org.sparky.stereo for a QML
+    program. It is the first of a program's 3D options in the edition's
     contract ("enable 3D, render resolution per eye, and a shortcut to Display
     Settings"); checked by default, and off, the program shows every picture
     flat and declares nothing, for as long as the program keeps the setting.
@@ -443,9 +444,9 @@ stereo-layer (1.19.2-1) unstable; urgency=medium
 stereo-layer (1.19.1-1) unstable; urgency=medium
 
   * A 3D area in a window at a scale that is not whole (125 %, 150 %, 175 %):
-    the picture lies under its hole to the device pixel (ORDER 576; Daniel,
-    2026-11-14, on a 13.3 inch full HD notebook at 125 %: "in 3D they are alpha
-    to the desktop background"; "in 100% it works").
+    the picture lies under its hole to the device pixel (on a 13.3 inch full HD
+    notebook at 125 % the desktop's background showed through them; at 100 % it did
+    not).
   * cropEyes() copied each eye by drawing it at a point, and Qt draws an image
     at its size divided by its device pixel ratio: an eye that a program had
     rendered for its window at 125 % (Dolphin's icon view, information panel
@@ -470,8 +471,8 @@ stereo-layer (1.19.1-1) unstable; urgency=medium
 
 stereo-layer (1.19.0-1) unstable; urgency=medium
 
-  * The per-file choice for QML programs (ORDER 551b; the shared photo
-    layer of 2026-10-07; Daniel, 2026-10-23: "never touch the user file"):
+  * The per-file choice for QML programs (the shared photo layer of
+    2026-10-07):
     the QML types FileChoice and
     FileChoiceMenu in org.sparky.stereo are the QML face of
     Stereo::FileChoiceMenu. A program names the files it shows (sources),
@@ -502,8 +503,8 @@ stereo-layer (1.19.0-1) unstable; urgency=medium
 stereo-layer (1.18.0-1) unstable; urgency=medium
 
   * The person's per-file viewing choice has one store for every program on
-    the layer, in the programs' state and never in the file (ORDER 512;
-    Daniel, 2026-10-23: "never touch the user file"): libstereo-policy keeps
+    the layer, in the programs' state and never in the
+    file: libstereo-policy keeps
     the input packing chosen by hand, Not 3D and the eye swap of a file under
     $XDG_STATE_HOME/stereo-policy/files, one entry per file named from its
     real path (stereo_policy_file_choice(), stereo_policy_set_file_choice()).
@@ -525,7 +526,7 @@ stereo-layer (1.18.0-1) unstable; urgency=medium
     (Automatic, Not 3D, every still packing in either order, anaglyph pairs,
     picture and depth, Swap left and right eyes, Save the correction into the
     file), in the ten languages.
-  * The choice follows its file (ORDER 551): stereo_policy_move_file_choice()
+  * The choice follows its file: stereo_policy_move_file_choice()
     and Stereo::Picture::moveFileChoice() carry the choice of a file a
     program renamed or moved, and of every file below a renamed or moved
     folder; Stereo::FileChoiceMoves does it for a program by hearing the
@@ -607,7 +608,7 @@ stereo-layer (1.17.3-1) unstable; urgency=medium
 
   * An unmarked picture within the shape of a pair (2:1 to 3.6:1) is a side by side pair by its shape, and the pixels are not asked: the
     comparison of the halves (added in 1.4.1) said "not a pair" for real pairs with little depth, such as a sunk texture, so Dolphin and
-    Gwenview left an unmarked full side by side PNG flat (ORDER 504; Daniel 2026-10-13: the shape is the last safety net). Picture::pairByContent()
+    Gwenview left an unmarked full side by side PNG flat (the shape is the last safety net). Picture::pairByContent()
     stays for a program that wants it. A picture shown flat or as a pair by its shape says why in the log (category org.sparky.stereo.picture).
   * WidgetLayer::shownRect() and shownChanged(), and the area's property "stereoLayerShown": where the picture's surface shows. The window's hole is
     that rectangle, no longer the whole area, so what a viewer paints around the picture is its own opaque background (Gwenview showed what lay behind
@@ -618,8 +619,8 @@ stereo-layer (1.17.3-1) unstable; urgency=medium
 
 stereo-layer (1.17.2-1) unstable; urgency=medium
 
-  * A compositor that announces the stereo global and does not take the declaration of a picture's surface is said, never a silent flat picture
-    (ORDER 448b). The surface keeps the failure (the declaration
+  * A compositor that announces the stereo global and does not take the declaration of a picture's surface is said, never a silent flat
+    picture. The surface keeps the failure (the declaration
     refused, the library not started although the global is announced, the window without a wl_surface), logs it once (category
     org.sparky.stereo.layer), shows nothing and does not try again until the surface is let go (it asked again at every update before). WidgetLayer
     gains failure() and failureChanged() (and sets the area's stereoLayerFailure property), and the QML StereoPicture the stereoFailure property:
@@ -632,8 +633,9 @@ stereo-layer (1.17.2-1) unstable; urgency=medium
 
 stereo-layer (1.17.1-1) unstable; urgency=medium
 
-  * stereo_dibr_way_memory() counts the picture, its depth and the views at the content's depth (ORDER 411, step 2h; found in the review of
-    step 2g, which counted them at 8 bits for every content): up to 8 bits they are RGBA8, R8 and two RGBA8 views (13 bytes a pixel), above
+  * stereo_dibr_way_memory() counts the picture, its depth and the views at the content's depth (found in the review of step 2g, which counted them
+    at 8 bits for every
+    content): up to 8 bits they are RGBA8, R8 and two RGBA8 views (13 bytes a pixel), above
     8 bits RGBA16, R16UI and two RGBA16 views (26 bytes a pixel). At 1080p per eye a 10 bit content needs 252 to 342 MB (216 to 305 MB at
     8 bits) and a 16 bit content 297 to 401 MB, as the driver takes them (times 1.35). dibrchoosetest asserts the figures at 8, 10 and 16 bits
     (red before the fix: the 10 bit figure was the 8 bit one).
@@ -642,8 +644,9 @@ stereo-layer (1.17.1-1) unstable; urgency=medium
 
 stereo-layer (1.17.0-1) unstable; urgency=medium
 
-  * The passes hold the source's depth, and a way needs less of the GPU's memory (ORDER 411, step 2g; Daniel, 2026-10-07: video "at the
-    source's depth (10/12/16 bits ...)", surfaces "at 10 bits or half float"; 2026-10-23: the efficient path to the screen by default).
+  * The passes hold the source's depth, and a way needs less of the GPU's memory (video "at the source's depth (10/12/16 bits ...)", surfaces "at
+    10 bits or half float"; 2026-10-23: the efficient path to the screen by
+    default).
     stereo_dibr_gl_set_precision(): the colour textures are half float for content of up to 10 bits and float above, never below the source;
     the cache of timings keeps 10 and 16 bit content apart. The colour textures of an 8 or 10 bit content are half float, the depth-sized
     textures of the parallax step, the splat and the band are handed back as soon as they are used, and the colour and state textures
@@ -661,8 +664,8 @@ stereo-layer (1.17.0-1) unstable; urgency=medium
 
 stereo-layer (1.16.0-1) unstable; urgency=medium
 
-  * The GPU path is paced and watched (ORDER 411, step 2f; a GPU page fault and ring timeout on the station's Ryzen 5600G iGPU while the
-    ladder was timed). The ladder is timed from the cheapest way up and stops at the first way that misses the frame's budget
+  * The GPU path is paced and watched (a GPU page fault and ring timeout on the station's Ryzen 5600G iGPU while the ladder was
+    timed). The ladder is timed from the cheapest way up and stops at the first way that misses the frame's budget
     (stereo_dibr_time_ladder(); the ways are ordered by cost), so the ways that take seconds on a slow GPU never run during timing; a way
     eight times dearer than a cheaper one that took over 125 ms is not run either; the first way run, and every way above one that took
     over 20 ms, runs with its passes in bands of 270 rows, each finished before the next (stereo_dibr_gl_set_limits()). Ways not timed
@@ -671,7 +674,7 @@ stereo-layer (1.16.0-1) unstable; urgency=medium
   * A way whose float textures (stereo_dibr_way_memory(): 150 bytes a pixel for layered depth-aided, 309 MB at 1080p per eye) are over
     half of what the driver says is free (GL_ATI_meminfo, GL_NVX_gpu_memory_info) is not run: -2 in the times, and the depth controls say
     "needs more of the GPU's memory than is free". Out of GPU memory is the likeliest cause of the fault (amdgpu said -12, ENOMEM, in its
-    fault handler), but it was not reproduced: see REPORT-2f.md.
+    fault handler), but it was not reproduced.
   * The context's reset status is watched (glGetGraphicsResetStatus, KHR_robustness): after every timed frame and every drawing; a reset
     ends the timing, the GL path refuses to draw (-4) and the controls say "the GPU was reset while drawing: the processor draws now".
     dibrtime creates a robust, debug context and prints KHR_debug messages, with --paced and --no-telea.
@@ -681,8 +684,7 @@ stereo-layer (1.16.0-1) unstable; urgency=medium
 
 stereo-layer (1.15.0-1) unstable; urgency=medium
 
-  * A video is drawn the best way that keeps its frame rate (ORDER 411, group 2e; Daniel, 2026-11-05: "we choose the best default and
-    left options to the user"). libstereo-dibr: stereo_dibr_ways() is the ladder of four ways that no other way beats at its cost
+  * A video is drawn the best way that keeps its frame rate. libstereo-dibr: stereo_dibr_ways() is the ladder of four ways that no other way beats at its cost
     (layered warping with depth-aided filling, layered with the pyramid fill, forward with the pyramid fill, forward with background
     filling), stereo_dibr_choose_from_times() takes the first that fits four fifths of the frame's time, stereo_dibr_gl_measure()
     and stereo_dibr_measure_cpu() time the ladder once for each GPU (or processor) and picture size, kept in the person's cache
@@ -698,9 +700,9 @@ stereo-layer (1.15.0-1) unstable; urgency=medium
     picking a warping or a gap filling turns automatic off and the pick holds for everything, the slowest way included.
     dibrbench asserts that the ladder follows the measured ranking, dibrchoosetest asserts the choice on fixtures of times (the
     budget of a GPU) and the cache, dibrtime times every way on a GPU or the processor and, with --choose, what a player chooses.
-  * Picture plus depth has one set of options for every program (ORDER 411, group 2c; Daniel, 2026-11-05: where the assembly of
-    full side by side from a picture and its depth has options, the library carries the best default and the person's choice, and
-    every player shows the same controls). libstereo-dibr: struct stereo_dibr_options (depth strength, screen plane, shift,
+  * Picture plus depth has one set of options for every program (where the assembly of full side by side from a picture and
+    its depth has options, the library carries the best default and the person's choice, and every player shows the same
+    controls). libstereo-dibr: struct stereo_dibr_options (depth strength, screen plane, shift,
     which eye the picture is, warping, gap filling, smoothing, filling reach, the depth range), stereo_dibr_options_default(),
     _clamp(), _apply(), and the text a program keeps per file (_read, _write).
   * The default is the best way measured: autotests/dibrbench.c scores every way of drawing on scenes whose true views are known
@@ -721,7 +723,7 @@ stereo-layer (1.15.0-1) unstable; urgency=medium
     stereo_policy_display_depth() gives, per display kind (framed screen, anaglyph screen, headset), physical
     size and the person's choice (a strength in percent, or absolute limits), how far the output sinks and pops
     in pixels of a 1920 wide view and where it is seen from. The browser's WebXR modes read it, and Stereo KWin
-    reads it for the desktop's depth, so a page and the desktop agree on the same screen (ORDER 194, docs/display-depth.md).
+    reads it for the desktop's depth, so a page and the desktop agree on the same screen (docs/display-depth.md).
   * This entry also carries the work of 1.14.0, which was staged and never published: the depth options and their controls, the writers'
     size of the views and the laced blocks, and the yt3d reader and the 3D layout writers of 1.13.0.
 
@@ -738,7 +740,7 @@ stereo-layer (1.13.0-1) unstable; urgency=medium
   * New in libstereo-av (stereo-mark.h): stereo_mark_save() writes a video's
     3D layout and eye order into its container when the person asked for it,
     so programs offer "save the correction into the file" through one library
-    (ORDER 411, group 2b of ORDER 151). Matroska and WebM: the track's
+   . Matroska and WebM: the track's
     StereoMode, every value of RFC 9559 and the packed depth layouts 15 to 20
     IANA assigned on 26 October 2026, through mkvpropedit; WebM only 0, 1, 2,
     3 and 11 (WebM Container Guidelines). MP4 and MOV: st3d (Spherical Video
@@ -891,7 +893,7 @@ stereo-layer (1.5.0-1) unstable; urgency=medium
     shape. stereo_policy_halves_test() compares the halves of a decoded frame
     for a bare 3D tag. Stereo::Video gets nameTag().
   * The 1.4 signatures and symbols stay.
-  * Carries the anaglyph detector fix of the picture lane: both colour sides
+  * Carries the anaglyph detector fix for pictures: both colour sides
     of the pair are required, so a red-on-grey 2D picture no longer counts as
     an anaglyph. The H.264 frame packing table is cited as D-8 in V15 and D-9
     in V16.
