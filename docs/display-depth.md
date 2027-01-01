@@ -31,3 +31,21 @@ A strength in percent of the display's default (100) and, for either limit, an a
 
 These numbers are the edition's, not a standard's: no recorded design gives them (listed for Daniel). The angular rule and the
 order of precedence are Daniel's words quoted above.
+
+## The eye cameras of a real 3D scene
+
+The limits above are the desktop's: how far a flat element may be moved. A real 3D scene, one world drawn with two live cameras,
+needs another number: how far apart the cameras stand. `stereo_policy_scene_eye_distance(kind, &mm)` gives it. The numbers stand in
+its source only, `src/policy/stereo-policy-display.c`:
+
+| Kind | Eye cameras apart |
+|---|---|
+| headset | `SCENE_EYES_HEADSET_MM` |
+| framed (television, projector, monitor) | `SCENE_EYES_FRAMED_MM` |
+| anaglyph (a screen shown in colours) | `SCENE_EYES_ANAGLYPH_MM` |
+
+A program takes the kind from the compositor (`kde_stereo_depth_v1.display_kind`, since version 8 of the protocol), hands it to this
+function and uses the answer. It keeps no number and no table of its own. When the compositor does not say the kind, or the function
+returns -1, the program shows the scene flat and says why.
+
+No setting of a person's own changes this distance yet.

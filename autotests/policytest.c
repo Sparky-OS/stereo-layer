@@ -935,6 +935,21 @@ static void displayDepth(void)
     CHECK(stereo_policy_display_depth(0, 531, 299, 100, 0, 0, NULL) == -1);
 }
 
+/* The eye cameras of a real 3D scene, by the kind of display: half as far apart on a framed screen as on a headset. */
+static void sceneEyeDistance(void)
+{
+    double mm = 0;
+    CHECK(stereo_policy_scene_eye_distance(STEREO_POLICY_DISPLAY_FRAMED, &mm) == 0 && mm == 32.5);
+    CHECK(stereo_policy_scene_eye_distance(STEREO_POLICY_DISPLAY_HEADSET, &mm) == 0 && mm == 65.0);
+    CHECK(stereo_policy_scene_eye_distance(STEREO_POLICY_DISPLAY_ANAGLYPH, &mm) == 0 && mm == 32.5);
+    /* a kind on either side of the list, and the compositor's "unknown": refused, with nothing written */
+    mm = 7;
+    CHECK(stereo_policy_scene_eye_distance(-1, &mm) == -1 && mm == 7);
+    CHECK(stereo_policy_scene_eye_distance(3, &mm) == -1 && mm == 7);
+    CHECK(stereo_policy_scene_eye_distance(0x7fffffff, &mm) == -1 && mm == 7);
+    CHECK(stereo_policy_scene_eye_distance(STEREO_POLICY_DISPLAY_FRAMED, NULL) == -1);
+}
+
 int main(void)
 {
     marks();
@@ -956,6 +971,7 @@ int main(void)
     siteMarks();
     scopeFilm();
     displayDepth();
+    sceneEyeDistance();
     if (failures)
         fprintf(stderr, "%d check(s) failed\n", failures);
     else

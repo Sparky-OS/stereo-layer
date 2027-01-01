@@ -125,6 +125,17 @@ struct stereo_policy_depth {
 STEREO_POLICY_EXPORT int stereo_policy_display_depth(int kind, int width_mm, int height_mm, double strength_percent,
     double sunk_override_px, double popped_override_px, struct stereo_policy_depth *out);
 
+/*
+ * How far apart the two eye cameras of a real 3D scene stand on this kind of display, in millimetres of the scene: for a program
+ * that draws one world with two live cameras (a page's 3D session, a scan, a model). The cameras are parallel and offset. It is
+ * a property of the display, never of the scene, the window or the render resolution, and it is not the desktop's sunk and
+ * popped limits, which stereo_policy_display_depth() gives. The kind is the one the compositor says for the output the window is
+ * on (kde_stereo_depth_v1.display_kind, since version 8, which uses the numbers of enum stereo_policy_display_kind); a program
+ * never works it out itself. Returns 0, or -1 for a kind that is not listed or without distance_mm; nothing is written then,
+ * and the program says that it cannot place the scene for this screen instead of taking a number of its own.
+ */
+STEREO_POLICY_EXPORT int stereo_policy_scene_eye_distance(int kind, double *distance_mm);
+
 /* A value of user_layout for stereo_policy_video_layout(): the user says the video is not 3D, whatever its mark says. */
 #define STEREO_POLICY_USER_FORCE_2D (-1)
 
