@@ -12,6 +12,13 @@
 #define REFERENCE_POPPED_PX 4.0
 #define HEADSET_WINDOW_DISTANCE_MM 700
 
+/* How far apart the two eye cameras of a real 3D scene stand, in millimetres of the scene, for each kind of display. Framed is
+ * every 3D screen with a border around the picture (television, projector, monitor). A program gets the number for its screen's
+ * kind from stereo_policy_scene_eye_distance() and keeps no copy of its own. */
+#define SCENE_EYES_FRAMED_MM 32.5
+#define SCENE_EYES_ANAGLYPH_MM 32.5
+#define SCENE_EYES_HEADSET_MM 65.0
+
 static int viewing_distance_mm(double diagonal_mm)
 {
     return (int)lround(600.0 + (diagonal_mm > 500.0 ? (diagonal_mm - 500.0) * 1.8 : 0.0));
@@ -37,4 +44,22 @@ int stereo_policy_display_depth(int kind, int width_mm, int height_mm, double st
     out->viewing_distance_mm = (int)lround(distance);
     out->size_known = known;
     return 0;
+}
+
+int stereo_policy_scene_eye_distance(int kind, double *distance_mm)
+{
+    if (!distance_mm)
+        return -1;
+    switch (kind) {
+    case STEREO_POLICY_DISPLAY_FRAMED:
+        *distance_mm = SCENE_EYES_FRAMED_MM;
+        return 0;
+    case STEREO_POLICY_DISPLAY_ANAGLYPH:
+        *distance_mm = SCENE_EYES_ANAGLYPH_MM;
+        return 0;
+    case STEREO_POLICY_DISPLAY_HEADSET:
+        *distance_mm = SCENE_EYES_HEADSET_MM;
+        return 0;
+    }
+    return -1;
 }

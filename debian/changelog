@@ -1,3 +1,50 @@
+stereo-layer (1.27.4-1) unstable; urgency=medium
+
+  * docs/display-depth.md and the entry of 1.27.0 name each kind of display's
+    constant and nothing of its value. No line of code changes. 1.27.3 was
+    never published.
+
+ -- Daniel Ramos (Capitain Jack) <Capitain_Jack@yahoo.com>  Thu, 31 Dec 2026 22:03:16 +0000
+
+stereo-layer (1.27.3-1) unstable; urgency=medium
+
+  * 1.27.2 again, from the source as the repository keeps it: comments of 41
+    files are reworded. No line of code changes. 1.27.2 was never published.
+
+ -- Daniel Ramos (Capitain Jack) <Capitain_Jack@yahoo.com>  Tue, 29 Dec 2026 05:58:35 +0000
+
+stereo-layer (1.27.2-1) unstable; urgency=medium
+
+  * 1.27.1 again, on 1.26.11 and what came before it (the pictures):
+    1.27.1 was built on 1.26.9 and never published. The code of
+    stereo_policy_scene_eye_distance() is unchanged.
+
+ -- Daniel Ramos (Capitain Jack) <Capitain_Jack@yahoo.com>  Sat, 26 Dec 2026 10:38:02 +0000
+
+stereo-layer (1.27.1-1) unstable; urgency=medium
+
+  * 1.27.0 again, on 1.26.9 and what came before it (the pictures):
+    1.27.0 was built on 1.26.0, before that work, and never published.
+  * The kind of display a program hands to stereo_policy_scene_eye_distance()
+    is what the screen is (KWin 4:6.7.4-3+stereo3d3), not the 3D format it
+    is driven in; the function is unchanged.
+
+ -- Daniel Ramos (Capitain Jack) <Capitain_Jack@yahoo.com>  Wed, 23 Dec 2026 08:08:31 +0000
+
+stereo-layer (1.27.0-1) unstable; urgency=medium
+
+  * New in libstereo-policy1: stereo_policy_scene_eye_distance(), how far
+    apart the two eye cameras of a real 3D scene stand on a kind of display: a
+    headset, a framed 3D screen, a screen shown in colours. Its source is the
+    one place of the edition that holds the
+    numbers (SCENE_EYES_HEADSET_MM, SCENE_EYES_FRAMED_MM and
+    SCENE_EYES_ANAGLYPH_MM). A program takes the kind from the compositor
+    (kde_stereo_depth_v1.display_kind, KWin 4:6.7.4-3+stereo3d3) and shows
+    the scene flat, saying why, when either half gives no answer. The
+    desktop's sunk and popped limits are unchanged.
+
+ -- Daniel Ramos (Capitain Jack) <Capitain_Jack@yahoo.com>  Tue, 22 Dec 2026 19:31:32 +0000
+
 stereo-layer (1.26.11-1) unstable; urgency=medium
 
   * The 26 sentences that 1.26.1 to 1.26.10, never released, added to the
